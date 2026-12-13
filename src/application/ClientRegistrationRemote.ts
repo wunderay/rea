@@ -80,10 +80,23 @@ const supersededMembers = (
   ]);
 
 /**
+ * Members that carry authentication in some client's remote entry (headers,
+ * bearer token variables, OAuth settings, request options). They belong to the
+ * endpoint they were written for.
+ */
+const AUTHENTICATION_MEMBER =
+  /header|auth|token|bearer|cookie|secret|credential|password|api[-_]?key|requestinit/iu;
+
+const urlOrigin = (url: string | undefined): string | undefined =>
+  url === undefined ? undefined : URL.parse(url)?.origin;
+
+/**
  * Write the client's native remote entry, preserving its own policy members
- * (timeouts, tool filters, activation, headers) and superseding the launcher
- * and any other transport selector. Defaults never override an explicitly
- * configured lower layer.
+ * (timeouts, tool filters, activation) and superseding the launcher and any
+ * other transport selector. Authentication members are kept only when the
+ * previous entry already selected the same origin, so a registration never
+ * sends one server's credentials to another host. Defaults never override an
+ * explicitly configured lower layer.
  */
 export const replaceClientRegistrationRemote = (
   target: ClientRegistrationTarget,
@@ -103,7 +116,14 @@ export const replaceClientRegistrationRemote = (
     Object.fromEntries(
       Object.entries(record ?? {}).filter(([key]) => !superseded.has(key)),
     );
-  const retained = keep(source);
+  const previousOrigin = urlOrigin(clientRemoteRegistrationUrl(source, target));
+  const sameEndpoint =
+    previousOrigin !== undefined && previousOrigin === urlOrigin(url);
+  const retained = Object.fromEntries(
+    Object.entries(keep(source)).filter(
+      ([key]) => sameEndpoint || !AUTHENTICATION_MEMBER.test(key),
+    ),
+  );
   const defaults = keep(clientRegistrationEntry(target.dialect, ["rea"], {}));
   const inheritedPolicy = clientConfigurationRecordSchema.safeParse(
     clientServerRowsReplace(target.dialect) ? undefined : inherited,

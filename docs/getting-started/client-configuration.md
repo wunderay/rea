@@ -86,10 +86,15 @@ the registration's file does not carry as a
 `rea mcp add --command <URL>` registers a remote MCP server that the client
 reaches over Streamable HTTP instead of a local launcher. The URL must be the
 only word of `--command`; a URL after the executable stays a launcher argument.
-REA stores the URL text as given, including its query string, and refuses a URL
-that contains a user name or password, so credentials never reach client
-settings. Configure authentication, such as headers or OAuth, in the client's
-own settings; a refresh keeps those settings.
+REA stores the URL text as given, including ordinary query parameters such as
+a team or mode selector. It refuses a URL that contains a user name or password,
+or a query parameter whose name marks a secret (for example `api_key`, `token`,
+`auth`, `signature` or `sig`), so those never reach client settings. Configure
+authentication, such as headers or OAuth, in the client's own settings. A
+refresh to the same origin keeps those settings; switching from a launcher or
+to a different origin drops authentication members (headers, token variables,
+OAuth and request options) so one server's credentials are never sent to
+another host.
 
 Each client gets the remote entry its own documentation describes:
 

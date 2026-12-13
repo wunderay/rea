@@ -98,6 +98,10 @@ it("refuses URL credentials and launcher words after a URL without echoing them"
     "http://fixture-user:fixture-secret@fixture.invalid/mcp",
     "https://fixture-user@fixture.invalid/mcp",
     "https://:fixture-secret@fixture.invalid/mcp",
+    "https://fixture.invalid/mcp?api_key=fixture-secret",
+    "https://fixture.invalid/mcp?team=a&access_token=fixture-secret",
+    "https://fixture.invalid/mcp?Authorization=fixture-secret",
+    "https://fixture.invalid/mcp?sig=fixture-secret",
   ]) {
     const parsed = parseClientRegistrationConnection(source);
     if (parsed.ok) throw new Error("Expected refused credentials");

@@ -4,7 +4,7 @@
 
 ### Features
 
-- Register a remote MCP server with `rea mcp add --command <URL>`, written in each client's documented native shape, with backups, refresh, `unchanged` repeats and stdio switching. URLs with credentials are refused, and clients without a remote entry, such as Claude Desktop, fail precisely while others register.
+- Register a remote MCP server with `rea mcp add --command <URL>`, written in each client's documented native shape, with backups, refresh, `unchanged` repeats and stdio switching. URLs carrying a user name, password or a key- or token-named query parameter are refused, authentication settings are dropped when the entry moves to a different origin, and clients without a remote entry, such as Claude Desktop, fail precisely while others register.
 
 - Cluster artifact inventories from inline or retained Evidence, preserve source coverage and unresolved uniqueness, and retrieve complete results behind compact summaries. [#4589](https://github.com/morluto/rea/pull/4589). Thanks @llevel and @nikhilsaxena04.
 

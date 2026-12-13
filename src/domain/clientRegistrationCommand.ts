@@ -82,8 +82,26 @@ export const parseClientRegistrationConnection = (
       message:
         "The remote MCP server URL contains a user name or password. Remove the credentials from the URL before registering; REA does not store them in client settings. Configure authentication in the client's own settings instead.",
     });
+  // Query parameters named for secrets would be persisted the same way. Other
+  // parameters (a team or mode selector) are part of the endpoint and kept.
+  const secretParameters = [...source.searchParams.keys()].filter((name) =>
+    SECRET_QUERY_PARAMETER.test(name),
+  );
+  if (secretParameters.length > 0)
+    return err({
+      kind: "url_credentials",
+      message: `The remote MCP server URL carries ${secretParameters.length === 1 ? "a query parameter" : "query parameters"} named like a key or token. Remove ${secretParameters.length === 1 ? "it" : "them"} from the URL before registering; REA does not store secrets in client settings. Configure authentication in the client's own settings instead.`,
+    });
   return ok({ transport: "http", url: command });
 };
+
+/**
+ * Query parameter names that conventionally carry a secret (API keys, access
+ * and session tokens, signatures, passwords, OAuth codes). The name is enough
+ * to refuse; the value is never read or echoed.
+ */
+const SECRET_QUERY_PARAMETER =
+  /key|token|secret|passw(or)?d|pwd|auth|credential|signature|^sig$|session|^code$|bearer|jwt/iu;
 
 const registrationWords = (
   text: string,

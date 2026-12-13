@@ -302,3 +302,54 @@ it("refreshes an entry that selects a different remote URL", async () => {
   });
   expect(await registeredEntry(path, "json")).toEqual({ url });
 });
+
+it.each([
+  {
+    name: "a different origin",
+    previous: "https://other.invalid/mcp",
+    expected: { url, timeout: 30 },
+  },
+  {
+    name: "a launcher",
+    previous: undefined,
+    expected: { url, timeout: 30 },
+  },
+  {
+    name: "the same origin",
+    previous: "https://fixture.invalid/old",
+    expected: {
+      url,
+      timeout: 30,
+      headers: { Authorization: "fixture-not-a-credential" },
+      bearer_token_env_var: "FIXTURE_TOKEN",
+    },
+  },
+])(
+  "keeps authentication members only when replacing $name's entry with the same origin",
+  async ({ previous, expected }) => {
+    const { path } = await settingsFixture(
+      JSON.stringify({
+        mcpServers: {
+          rea: {
+            ...(previous === undefined
+              ? { command: "old", args: [] }
+              : { url: previous }),
+            timeout: 30,
+            headers: { Authorization: "fixture-not-a-credential" },
+            bearer_token_env_var: "FIXTURE_TOKEN",
+          },
+        },
+      }),
+    );
+    const result = await registerMcpClientOnHost(
+      globalClient(path, "json", "cursor"),
+      remote,
+      undefined,
+      resources,
+    );
+    expect(result.ok ? result.value : result.error).toMatchObject({
+      status: "configured",
+    });
+    expect(await registeredEntry(path, "json")).toEqual(expected);
+  },
+);
