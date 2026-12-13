@@ -202,13 +202,14 @@ it("registers Amp in settings.jsonc when that is Amp's only settings file", asyn
     expectResultValue(parseClientConfiguration(text, "amp")).servers,
   ).toHaveProperty("rea");
 
-  // With both files present, which one Amp reads is unknown.
+  // With both files present, settings.json wins.
   await writeFile(join(directory, "settings.json"), "{}\n");
   const row = supportedClients(home, platform, {}).find(
     ({ name }) => name === "amp",
   );
-  expect(row?.configPathError).toContain("Both");
-  const ambiguous = await resolveMcpRegistrationClients(
+  expect(row?.configPathError).toBeUndefined();
+  expect(row?.configPath).toBe(join(directory, "settings.json"));
+  const both = await resolveMcpRegistrationClients(
     {
       agents: ["amp"],
       global: true,
@@ -219,7 +220,7 @@ it("registers Amp in settings.jsonc when that is Amp's only settings file", asyn
     },
     resources,
   );
-  expect(ambiguous.ok).toBe(false);
+  expect(both.ok).toBe(true);
 });
 
 it.each([
@@ -306,7 +307,8 @@ it("selects the Zed configuration a Linux Flatpak Zed reads", async () => {
   await mkdir(sandboxed, { recursive: true });
   expect(zed()?.configPath).toBe(join(sandboxed, "settings.json"));
   await mkdir(native, { recursive: true });
-  expect(zed()?.configPathError).toContain("cannot tell which Zed");
+  // With both folders present, the native configuration wins.
+  expect(zed()?.configPath).toBe(join(native, "settings.json"));
   // A native folder linked to the Flatpak folder is one configuration.
   await rm(native, { recursive: true });
   await symlink(sandboxed, native, "dir");

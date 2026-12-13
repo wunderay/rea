@@ -45,6 +45,7 @@ import {
 import {
   inspectClientRegistrationCommand,
   managedClientLauncher,
+  packageRunnerRegistrationCommand,
   transientClientLauncherPaths,
   type ClientRegistrationCommandFacts,
   type ClientRegistrationCommandIdentity,
@@ -699,6 +700,8 @@ export const readClientRegistrationInspections = async (
             commandFacts,
             preferManaged,
             deadlinePlans,
+            command,
+            platform: options.platform,
           });
       const observeProbeSetting =
         qwenReadOnly ||
@@ -925,18 +928,29 @@ const retiredRegistrationAdvisory = async (
  * must not point at an ineffective setup run. */
 const sharedDisabledActivationRemediation = (): string =>
   "This shared registration row carries enable: false, which binds every reader of the shared storage, including ZCode's fallback view. REA preserves that flag, so rea setup will not change this row. Re-enable it with the product that disabled it, or remove enable: false manually, then rerun rea doctor.";
+const sameCommand = (
+  left: readonly string[],
+  right: readonly string[],
+): boolean =>
+  left.length === right.length &&
+  left.every((part, index) => part === right[index]);
+
 const registrationAligned = ({
   registration,
   client,
   commandFacts,
   preferManaged,
   deadlinePlans,
+  command,
+  platform,
 }: {
   readonly registration: ClientRegistration;
   readonly client: SetupClient;
   readonly commandFacts: ClientRegistrationCommandFacts;
   readonly preferManaged: boolean;
   readonly deadlinePlans: readonly ClientDeadlinePlan[];
+  readonly command: readonly string[];
+  readonly platform: NodeJS.Platform;
 }): "aligned" | "stale" | "unknown" => {
   const { identity } = commandFacts;
   if (identity === "unknown") return "unknown";
@@ -946,13 +960,17 @@ const registrationAligned = ({
   // Native transport is admitted separately; the Harness route must name REA.
   if (client.format === "dsh" && registration.serverName !== "rea")
     return "stale";
-  // Legacy package runners and launchers of another installed REA package
-  // remain owned, but setup migrates them to the selected installation.
-  if (
-    commandFacts.package !== undefined ||
-    commandFacts.installation === "other"
-  )
-    return "stale";
+  // A package-runner launcher pinned to this release resolves the package
+  // again on demand, so it stays aligned; other pins are refreshed.
+  if (commandFacts.package !== undefined)
+    return (["npx", "bunx"] as const).some((runner) =>
+      sameCommand(command, packageRunnerRegistrationCommand(runner, platform)),
+    )
+      ? "aligned"
+      : "stale";
+  // Launchers of another installed REA package remain owned, but setup
+  // migrates them to the selected installation.
+  if (commandFacts.installation === "other") return "stale";
   // Owning the script does not establish how its shebang interpreter resolves
   // in the client. Setup migrates these launchers without losing ownership.
   if (commandFacts.launch === "managed_shim")

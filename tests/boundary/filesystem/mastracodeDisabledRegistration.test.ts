@@ -26,7 +26,7 @@ const fixture = async () => {
   return { home, client, configPath };
 };
 
-it("reports the saved registration stale while MASTRACODE_DISABLE_MCP is set", async () => {
+it("keeps the saved registration aligned while MASTRACODE_DISABLE_MCP is set", async () => {
   const { home, configPath } = await fixture();
   const [command, entrypoint, ...args] = currentClientRegistrationCommand();
   if (command === undefined || entrypoint === undefined)
@@ -52,12 +52,11 @@ it("reports the saved registration stale while MASTRACODE_DISABLE_MCP is set", a
   });
   expect(await status("1")).toMatchObject({
     command_identity: "owned",
-    state: "stale",
-    remediation: expect.stringContaining("MASTRACODE_DISABLE_MCP"),
+    state: "aligned",
   });
 });
 
-it("refuses a setup repair the running Mastra Code would ignore", async () => {
+it("writes the registration even while MASTRACODE_DISABLE_MCP is set", async () => {
   const { client, configPath } = await fixture();
   const disabled = await configureClientConfiguration(
     client,
@@ -67,18 +66,8 @@ it("refuses a setup repair the running Mastra Code would ignore", async () => {
     process.platform,
     { MASTRACODE_DISABLE_MCP: "true" },
   );
-  expect(disabled).toMatchObject({ status: "failed", reason: "readback" });
-  expect(JSON.parse(await readFile(configPath, "utf8"))).toEqual({
-    mcpServers: {},
-  });
-
-  const enabled = await configureClientConfiguration(
-    client,
-    {},
-    MASTRACODE_COMMAND,
-    undefined,
-    process.platform,
-    {},
-  );
-  expect(enabled.status).toBe("configured");
+  expect(disabled.status).toBe("configured");
+  expect(
+    JSON.parse(await readFile(configPath, "utf8")).mcpServers.rea,
+  ).toBeDefined();
 });

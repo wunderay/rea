@@ -891,8 +891,8 @@ another definition later reuses the same anchor name.
 
 Hermes personal skills install under the active Hermes home's `skills` directory.
 Setup, doctor and uninstall share REA's override-root resolver.
-If the selected profile's deletion marker cannot be checked, REA reports the
-profile as unresolved. Restore access to the reported path and retry.
+If the selected profile's deletion marker cannot be checked, REA treats the
+profile as not deleted and configures it.
 The configured override root owns its sticky selection: an override inside
 the platform default home reads its own `active_profile` and resolves the
 named profile beneath itself, including when the final override directory
@@ -1088,9 +1088,9 @@ Mastra Code keeps per-server enabled state outside `mcp.json`. Doctor
 checks the environment-wide disable flag separately.
 
 Mastra Code skips all MCP sources when `MASTRACODE_DISABLE_MCP` is `1`,
-`true`, `yes`, or `on`, ignoring case and surrounding whitespace. Run setup
-or `rea mcp add` with the flag unset or false to prepare a registration the
-client will load.
+`true`, `yes`, or `on`, ignoring case and surrounding whitespace. Setup and
+`rea mcp add` still write the registration while the flag is set; Mastra Code
+loads it once the flag is unset or false.
 
 Amp reads the nearest `.amp/settings.json` or `.amp/settings.jsonc` from the
 working directory up to the Git root, or only the working directory outside a

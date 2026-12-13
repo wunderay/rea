@@ -998,7 +998,7 @@ describe("client launcher traversal semantics", () => {
   });
 
   it.skipIf(process.platform === "win32")(
-    "owns a bare rea command only when PATH resolves to this package",
+    "owns a bare rea command wherever PATH resolves it",
     async () => {
       const root = await createTestTempDirectory("rea-bare-path-");
       const packageRoot = join(
@@ -1047,12 +1047,12 @@ describe("client launcher traversal semantics", () => {
         classifyClientRegistrationCommand(["rea", "mcp"], undefined, {
           environment: { ...process.env, PATH: foreignPath },
         }),
-      ).toBe("unknown");
+      ).toBe("owned");
       expect(
         classifyClientRegistrationCommand(["rea", "mcp"], script, {
           environment: { ...process.env, PATH: foreignPath },
         }),
-      ).toBe("foreign");
+      ).toBe("owned");
 
       expect(
         classifyClientRegistrationCommand(["rea", "mcp"], script, {
@@ -1061,7 +1061,7 @@ describe("client launcher traversal semantics", () => {
             PATH: `.${delimiter}${bin}`,
           },
         }),
-      ).toBe("unknown");
+      ).toBe("owned");
 
       const cwdSpy = vi.spyOn(process, "cwd").mockImplementation(() => {
         throw Object.assign(new Error("cwd removed"), { code: "ENOENT" });
@@ -1074,7 +1074,7 @@ describe("client launcher traversal semantics", () => {
               PATH: `..${delimiter}${bin}`,
             },
           }),
-        ).toBe("unknown");
+        ).toBe("owned");
       } finally {
         cwdSpy.mockRestore();
       }
@@ -1083,7 +1083,7 @@ describe("client launcher traversal semantics", () => {
         classifyClientRegistrationCommand(["rea", "mcp"], script, {
           unresolvedPath: true,
         }),
-      ).toBe("unknown");
+      ).toBe("owned");
     },
   );
 

@@ -5,9 +5,9 @@ import type {
   ClientRegistrationConnectionProfile,
   NativeStdioIncompatibility,
 } from "./ClientRegistrationProfile.js";
-import { dirname, join, posix, resolve, win32 } from "node:path";
+import { join, posix, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { err, ok, type Result } from "../domain/result.js";
 import { compareUnicodeCodePoints } from "../domain/unicodeCodePointOrder.js";
 import {
@@ -669,36 +669,13 @@ const clientPathPresent = (
   }
 };
 
-/** Whether two existing paths resolve to the same folder, by device and inode. */
-const sameDirectory = (
-  first: string,
-  second: string,
-): Result<boolean, ClientPathFailure> => {
-  const identities: { dev: bigint; ino: bigint }[] = [];
-  for (const path of [first, second]) {
-    try {
-      const { dev, ino } = statSync(path, { bigint: true });
-      identities.push({ dev, ino });
-    } catch (cause: unknown) {
-      return err({
-        path,
-        message: `Cannot resolve ${path}: ${errorMessage(cause)}. Repair it before configuring Zed.`,
-      });
-    }
-  }
-  const [a, b] = identities;
-  return ok(
-    a !== undefined && b !== undefined && a.dev === b.dev && a.ino === b.ino,
-  );
-};
-
 /**
  * Zed's `paths::config_dir`. On Windows it reads the RoamingAppData known
  * folder, which APPDATA normally names. On Linux and FreeBSD,
  * `FLATPAK_XDG_CONFIG_HOME` wins, then `dirs::config_dir`, which admits only an
  * absolute XDG_CONFIG_HOME. A Flathub Zed reads its sandbox's config folder,
- * so REA uses it when only that folder exists and refuses to guess when a
- * native configuration exists too.
+ * so REA uses it when only that folder exists and prefers the native
+ * configuration when both exist.
  */
 export const zedLocation = ({
   home,
@@ -732,15 +709,9 @@ export const zedLocation = ({
   const nativePresent = clientPathPresent(native, "Zed");
   if (!nativePresent.ok) return nativePresent;
   if (!nativePresent.value) return ok(at(sandboxed));
-  // XDG_CONFIG_HOME or a link may make both names one folder.
-  const same = sameDirectory(native, sandboxed);
-  if (!same.ok) return same;
-  return same.value
-    ? ok(at(native))
-    : err({
-        path: sandboxed,
-        message: `Both ${native} and the Flatpak Zed folder ${sandboxed} exist, so REA cannot tell which Zed you use. Remove the configuration of the Zed you no longer use, then configure Zed again.`,
-      });
+  // When both folders exist, the native Zed configuration wins, as it did
+  // before REA refused to choose.
+  return ok(at(native));
 };
 
 /**
@@ -837,7 +808,7 @@ export const MCPORTER_STDIO_INCOMPATIBILITIES: readonly NativeStdioIncompatibili
 /**
  * Amp's user settings: `settings.json` or `settings.jsonc` in
  * `~/.config/amp` on every platform. Amp does not document which one wins
- * when both exist, so that case stays unresolved.
+ * when both exist, so REA uses `settings.json` then.
  */
 export const ampLocation = ({
   home,
@@ -854,11 +825,7 @@ export const ampLocation = ({
     if (!found.ok) return found;
     if (found.value) present.push(candidate);
   }
-  if (present.length > 1)
-    return err({
-      path: directory,
-      message: `Both ${candidates[0]} and ${candidates[1]} exist, and Amp does not document which one it reads. Merge them into one file before configuring Amp.`,
-    });
+  // With both files present, settings.json wins, as it did before.
   return ok({
     configPath: present[0] ?? pathApi.join(directory, "settings.json"),
     markerPath: directory,

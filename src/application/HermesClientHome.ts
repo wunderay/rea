@@ -150,12 +150,9 @@ const liveProfile = (path: string): boolean => {
   try {
     if (statSync(tombstone, { throwIfNoEntry: false }) !== undefined)
       return false;
-  } catch (cause: unknown) {
-    throw new HermesClientPathError(
-      tombstone,
-      `Cannot check whether the saved Hermes profile was deleted. Restore access to ${tombstone} before configuring Hermes.`,
-      { cause },
-    );
+  } catch {
+    // A deletion marker that cannot be checked is treated as absent, so the
+    // profile is still configured.
   }
 
   return PROFILE_MARKERS.some((marker) => {

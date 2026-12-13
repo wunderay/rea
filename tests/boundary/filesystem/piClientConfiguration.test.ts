@@ -15,7 +15,6 @@ import {
 } from "../../../src/application/SetupClientConfiguration.js";
 import { detectClients } from "../../../src/application/SetupHost.js";
 import { supportedClients } from "../../../src/application/SupportedClients.js";
-import { PRODUCT_IDENTITY } from "../../../src/identity.js";
 import { systemUninstallHost } from "../../../src/application/Uninstall.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { clearClientLocationEnvironment } from "../../fixtures/clientEnvironment.js";
@@ -862,7 +861,7 @@ describe("Pi project-scoped launcher provenance and fallback", () => {
 describe("Pi project-scoped package launcher repair", () => {
   it.each([
     { version: "1.0.0", enabled: true },
-    { version: PRODUCT_IDENTITY.packageVersion, enabled: true },
+    { version: "6.0.0", enabled: true },
     { version: "1.0.0", enabled: false },
   ])(
     "advises migrating a package runner at version $version with enabled=$enabled",

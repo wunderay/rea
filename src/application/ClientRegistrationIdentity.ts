@@ -8,7 +8,7 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, posix, resolve, win32 } from "node:path";
+import { isAbsolute, posix, resolve, win32 } from "node:path";
 import {
   CURRENT_ENTRYPOINT_PATH,
   normalizeEntrypointPath,
@@ -152,7 +152,26 @@ export const defaultClientRegistrationBlocker = (
   return undefined;
 };
 
-/** Bind the selected REA entrypoint to the runtime already executing setup. */
+/**
+ * A pinned package-runner launcher that stdio clients can spawn. It resolves
+ * the package again when the runner's cache is cleared.
+ */
+export const packageRunnerRegistrationCommand = (
+  runner: PackageRunner,
+  platform: NodeJS.Platform,
+): readonly string[] => {
+  const command =
+    runner === "npx"
+      ? ["npx", "-y", PRODUCT_IDENTITY.registrationPackageSpecifier, "mcp"]
+      : ["bunx", PRODUCT_IDENTITY.registrationPackageSpecifier, "mcp"];
+  // Both runners may be .cmd shims on Windows, which clients cannot spawn directly.
+  return platform === "win32" ? ["cmd.exe", "/d", "/c", ...command] : command;
+};
+
+/**
+ * Under a package runner (npx, bunx), the pinned runner launcher; otherwise
+ * the selected REA entrypoint bound to the runtime already executing setup.
+ */
 export const currentClientRegistrationCommand = (
   selection: {
     readonly platform?: NodeJS.Platform;
@@ -166,6 +185,9 @@ export const currentClientRegistrationCommand = (
   const entrypointPath = Object.hasOwn(selection, "entrypointPath")
     ? selection.entrypointPath
     : CURRENT_ENTRYPOINT_PATH;
+  const runner = invokingPackageRunner(environment, platform);
+  if (runner !== undefined)
+    return packageRunnerRegistrationCommand(runner, platform);
   if (entrypointPath === undefined || entrypointPath.length === 0) return [];
   const managed = managedClientLauncher(entrypointPath, environment, platform);
   if (managed !== undefined) return aubeShimRegistration(managed);
@@ -328,38 +350,6 @@ const resolveBareCliOnPath = (
     return candidate.path;
   }
   return undefined;
-};
-
-/**
- * True when the file selected by executable lookup belongs to this package.
- * Walk from the realpath of that file (or its spelled path when realpath fails);
- * do not reinterpret a native launcher as a Node script argument.
- */
-const launcherBelongsToProduct = (launcher: string): boolean => {
-  let resolved = launcher;
-  try {
-    resolved = realpathSync.native(launcher);
-  } catch {
-    // Keep the spelled path when realpath cannot prove the leaf.
-  }
-  let directory = dirname(resolved);
-  for (let depth = 0; depth < 8; depth++) {
-    try {
-      const name = (
-        JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as {
-          name?: unknown;
-        }
-      ).name;
-      if (typeof name === "string")
-        return name === PRODUCT_IDENTITY.packageName;
-    } catch {
-      // Climb until a package.json is readable or the root is reached.
-    }
-    const parent = dirname(directory);
-    if (parent === directory) break;
-    directory = parent;
-  }
-  return false;
 };
 
 /** The script a PATH hit launches: npm `rea.cmd` unwrap, else the file itself. */
@@ -911,54 +901,20 @@ const inspectDirectRegistrationCommand = (
   if (command.length === 2 && command[1] === "mcp") {
     const executable = command[0] ?? "";
     if (executable === PRODUCT_IDENTITY.cliBinary) {
-      if (lookup.unresolvedPath === true)
-        return {
-          identity: "unknown",
-          launch: "direct",
-          entrypoint: undefined,
-          package: undefined,
-        };
-      const resolved = resolveBareCliOnPath(
-        executable,
-        lookup.environment ?? process.env,
-      );
-      if (resolved === undefined || resolved === "unknown")
-        return {
-          identity: "unknown",
-          launch: "direct",
-          entrypoint: undefined,
-          package: undefined,
-        };
-      const target = bareCliLaunchTarget(resolved);
-      if (target === undefined)
-        return {
-          identity: "unknown",
-          launch: "direct",
-          entrypoint: undefined,
-          package: undefined,
-        };
-      if (currentPathAvailable) {
-        const pathIdentity = directEntrypointIdentity(
-          target,
-          currentCommandPath,
-        );
-        if (pathIdentity === "owned" || launcherBelongsToProduct(target))
-          return {
-            launch: "direct",
-            identity: "owned",
-            entrypoint: target,
-            package: undefined,
-          };
-        return {
-          launch: "direct",
-          identity: pathIdentity,
-          entrypoint: target,
-          package: undefined,
-        };
-      }
+      // A bare `rea mcp` entry is REA's own registration. Setup and uninstall
+      // manage it even when PATH cannot prove which installation it reaches,
+      // as they did before ownership required that proof.
+      const resolved =
+        lookup.unresolvedPath === true
+          ? undefined
+          : resolveBareCliOnPath(executable, lookup.environment ?? process.env);
+      const target =
+        resolved === undefined || resolved === "unknown"
+          ? undefined
+          : bareCliLaunchTarget(resolved);
       return {
         launch: "direct",
-        identity: launcherBelongsToProduct(target) ? "owned" : "unknown",
+        identity: "owned",
         entrypoint: target,
         package: undefined,
       };

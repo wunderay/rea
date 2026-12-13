@@ -84,9 +84,19 @@ it("plans setup and uninstall against selected home and client overrides", async
       }),
     ]),
   );
+  // The selected environment's package runner, not the ambient one, decides.
   expect(host.registrationCommand).toEqual(
-    currentClientRegistrationCommand({ platform: "win32", environment }),
+    currentClientRegistrationCommand({
+      platform: doctor.platform,
+      environment,
+    }),
   );
+  expect(host.registrationCommand).toEqual([
+    "npx",
+    "-y",
+    PRODUCT_IDENTITY.registrationPackageSpecifier,
+    "mcp",
+  ]);
   const clients = await systemUninstallHost(
     environment.HOME,
     undefined,
@@ -306,7 +316,14 @@ it.each([
         createDoctorHostFixture({ platform: "win32" }),
         environment,
       ).registrationCommand,
-    ).toEqual(currentClientRegistrationCommand({ platform: "win32" }));
+    ).toEqual([
+      "cmd.exe",
+      "/d",
+      "/c",
+      ...(runner === "npx" ? ["npx", "-y"] : ["bunx"]),
+      PRODUCT_IDENTITY.registrationPackageSpecifier,
+      "mcp",
+    ]);
     expect(withoutPackageRunnerIdentity(environment, "win32")).toEqual({
       NPM_CONFIG_USER_AGENT: userAgent,
     });
@@ -383,8 +400,14 @@ it("registers the selected Windows package runner after canonicalizing environme
   );
   try {
     expect(host.registrationCommand).toEqual(
-      currentClientRegistrationCommand({ platform: "win32" }),
+      currentClientRegistrationCommand({ platform: "win32", environment }),
     );
+    expect(host.registrationCommand.slice(0, 4)).toEqual([
+      "cmd.exe",
+      "/d",
+      "/c",
+      "npx",
+    ]);
   } finally {
     await host.close?.();
   }

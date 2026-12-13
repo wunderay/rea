@@ -301,7 +301,7 @@ const addOpenCodeProject = (
   });
 
 cliTest.for(["global", "project"] as const)(
-  "mcp add respects the Mastra disable flag for the %s registration",
+  "mcp add writes the %s Mastra registration even while its disable flag is set",
   async (scope, { cli }) => {
     const home = await createTestTempDirectory("rea-mastra-mcp-flag-");
     const project = join(home, "project");
@@ -321,24 +321,17 @@ cliTest.for(["global", "project"] as const)(
       "--json",
       ...(scope === "global" ? [] : ["--no-global"]),
     ];
-    const blocked = await cli.run({
+    const flagged = await cli.run({
       arguments: command,
       cwd: project,
       environment: await registrationEnvironment(home, {
         MASTRACODE_DISABLE_MCP: " YES ",
       }),
     });
-    expect(blocked.exitCode, blocked.stdout).toBe(1);
-    expect(mcpRegistrationReportSchema.parse(blocked.json)).toMatchObject({
-      clients: [
-        {
-          config_path: path,
-          status: "failed",
-          error: { reason: expect.stringContaining("MASTRACODE_DISABLE_MCP") },
-        },
-      ],
+    expect(flagged.exitCode, flagged.stdout).toBe(0);
+    expect(mcpRegistrationReportSchema.parse(flagged.json)).toMatchObject({
+      clients: [{ config_path: path, status: "configured" }],
     });
-    await expect(access(path)).rejects.toMatchObject({ code: "ENOENT" });
     const enabled = await cli.run({
       arguments: command,
       cwd: project,

@@ -233,13 +233,11 @@ export const windowsPathCandidates = (
       );
   if (invalid !== undefined)
     return err({ kind: "invalid_extension", extension: invalid });
-  const runnable = (extension: string): boolean => {
-    const lower = extension.toLowerCase();
-    return (
-      WINDOWS_IMAGE_EXTENSIONS.has(lower) ||
-      (search.allowBatch === true && WINDOWS_BATCH_EXTENSIONS.has(lower))
-    );
-  };
+  // With allowBatch, every PATHEXT extension counts, as Windows' own lookup
+  // does, so script shims such as .vbs or .js stay reachable.
+  const runnable = (extension: string): boolean =>
+    search.allowBatch === true ||
+    WINDOWS_IMAGE_EXTENSIONS.has(extension.toLowerCase());
   const spelled = (command: string): string[] => {
     const explicit = namedExtension(command);
     if (explicit !== undefined) return runnable(explicit) ? [command] : [];

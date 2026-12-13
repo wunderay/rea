@@ -16,7 +16,7 @@ const mastracode = (
 const registration = { url: "node /opt/rea/scripts/rea.mjs mcp" };
 
 it.each(["1", "true", "TRUE", "yes", "on", " On "])(
-  "reports Mastra Code's MCP as disabled when MASTRACODE_DISABLE_MCP is %j",
+  "keeps Mastra Code registrations writable when MASTRACODE_DISABLE_MCP is %j",
   async (value) => {
     expect(
       await readClientPolicyBlock(
@@ -26,10 +26,7 @@ it.each(["1", "true", "TRUE", "yes", "on", " On "])(
         undefined,
         { MASTRACODE_DISABLE_MCP: value },
       ),
-    ).toMatchObject({
-      ok: true,
-      value: expect.stringContaining("MASTRACODE_DISABLE_MCP"),
-    });
+    ).toEqual({ ok: true, value: undefined });
   },
 );
 

@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe("client registration status", () => {
-  it("discovers a stale legacy Claude Code registration without a marker directory", async () => {
+  it("discovers a pinned npx Claude Code registration without a marker directory", async () => {
     const home = await createTestTempDirectory("rea-claude-config-only-");
     await writeFile(
       join(home, ".claude.json"),
@@ -54,8 +54,8 @@ describe("client registration status", () => {
       expect.objectContaining({
         client: "claude_code",
         config_path: join(home, ".claude.json"),
-        state: "stale",
-        remediation: expect.stringMatching(/\S/u),
+        state: "aligned",
+        remediation: null,
       }),
     ]);
   });

@@ -476,8 +476,6 @@ cliTest(
             client: "mastracode",
             config_path: nativeProjectConfig,
             scope: "project",
-            state: "stale",
-            remediation: expect.stringContaining("MASTRACODE_DISABLE_MCP"),
           }),
         ]),
       },

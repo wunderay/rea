@@ -70,6 +70,13 @@ export interface ExecutableLookupBounds {
   readonly access?: (path: string, mode: number) => Promise<void>;
   /** The host whose native search the lookup follows; defaults to this one. */
   readonly platform?: NodeJS.Platform;
+  /**
+   * Move past every candidate whose check fails, such as a symlink loop or a
+   * stale network handle, instead of stopping there, so a later PATH entry can
+   * still match. Process capture uses this, as it did before the lookup
+   * followed native searches' stops.
+   */
+  readonly movePastEveryError?: boolean;
 }
 
 /**
@@ -104,7 +111,10 @@ export const lookupExecutable = async (
     stat = statPath,
     access = accessPath,
     platform = HOST_PLATFORM.platform,
+    movePastEveryError = false,
   } = bounds;
+  const movesPast = (code: string | undefined): boolean =>
+    movePastEveryError || searchMovesPast(code);
   const pathMax = PATH_MAX[platform];
   let cwd: string | undefined;
   const readCwd = (): string => (cwd ??= workingDirectory());
@@ -176,7 +186,7 @@ export const lookupExecutable = async (
             cause: metadata.cause,
           };
         movedPast(candidate, code);
-        if (searchMovesPast(code)) continue;
+        if (movesPast(code)) continue;
         return missing({ candidate, code });
       }
       if (!metadata.value.isFile()) {
@@ -201,7 +211,7 @@ export const lookupExecutable = async (
           : { status: "no-working-directory", cause: unnamed.cause };
       const code = reportedSystemCode(executable.cause);
       movedPast(candidate, code);
-      if (!searchMovesPast(code)) return missing({ candidate, code });
+      if (!movesPast(code)) return missing({ candidate, code });
     }
     return missing();
   } finally {

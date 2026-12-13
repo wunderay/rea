@@ -129,7 +129,7 @@ it("retains the comparison on a stale launcher, which setup can still repair", a
       mcpServers: {
         rea: {
           command: "npx",
-          args: ["-y", PRODUCT_IDENTITY.registrationPackageSpecifier, "mcp"],
+          args: ["-y", `${PRODUCT_IDENTITY.packageName}@0.0.1`, "mcp"],
         },
       },
     }),

@@ -189,7 +189,7 @@ describe("windowsPathCandidates", () => {
     expect(paths("npm.cmd", environment, { cwd: "C:\\" })).toEqual([]);
   });
 
-  it("excludes non-image, non-batch PATHEXT extensions even when allowBatch is true", () => {
+  it("includes every PATHEXT extension when allowBatch is true", () => {
     const environment = {
       PATH: "C:\\tools",
       PATHEXT: ".COM;.EXE;.BAT;.CMD;.VBS;.JS;.MSC;.PY",
@@ -201,13 +201,14 @@ describe("windowsPathCandidates", () => {
       "C:\\tools\\apktool.EXE",
       "C:\\tools\\apktool.BAT",
       "C:\\tools\\apktool.CMD",
+      "C:\\tools\\apktool.VBS",
+      "C:\\tools\\apktool.JS",
+      "C:\\tools\\apktool.MSC",
+      "C:\\tools\\apktool.PY",
     ]);
     expect(
       paths("script.vbs", environment, { cwd: "C:\\", allowBatch: true }),
-    ).toEqual([]);
-    expect(
-      paths("apktool.", environment, { cwd: "C:\\", allowBatch: true }),
-    ).toEqual([]);
+    ).toEqual(["C:\\tools\\script.vbs"]);
   });
 
   it("appends PATHEXT when a command's dot is part of its name, as Windows does", () => {

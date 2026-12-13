@@ -75,8 +75,8 @@ export const resolveProcessScenarioRuntimePaths = async (
  * lookup of an explicitly selected path is a host access failure; PATH search
  * continues past denied directories, and an existing file without execute
  * permission remains an invalid selection. The harness verifies the file it
- * launches, so capture cannot defer to the host's search: where the lookup
- * stops because a native search can stop there, the scenario is rejected.
+ * launches, so capture cannot defer to the host's search; it moves past a
+ * candidate that a native search might stop at and keeps looking.
  */
 const resolveExecutable = async (
   command: string,
@@ -88,7 +88,7 @@ const resolveExecutable = async (
     command,
     () => workingDirectory,
     searchPath,
-    { platform },
+    { platform, movePastEveryError: true },
   );
   if (lookup.status === "found") return lookup.path;
   if (lookup.status === "denied")

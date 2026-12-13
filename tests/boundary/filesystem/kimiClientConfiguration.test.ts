@@ -342,7 +342,7 @@ describe("Kimi Code package launchers", () => {
     ["npx", "win32"],
     ["bunx", "win32"],
   ] as const)(
-    "migrates the legacy %s launcher on %s",
+    "keeps the pinned %s launcher aligned on %s and still switches launchers",
     async (runner, platform) => {
       const { home, client } = await kimiClient();
       const pinned = PRODUCT_IDENTITY.registrationPackageSpecifier;
@@ -362,7 +362,7 @@ describe("Kimi Code package launchers", () => {
             environment: {},
           })
         ).find(({ client: name }) => name === "kimi"),
-      ).toMatchObject({ state: "stale" });
+      ).toMatchObject({ state: "aligned", command: legacy });
       const launcher = currentClientRegistrationCommand({ platform });
       expect(
         (await configureClientConfiguration(client, {}, launcher)).status,
