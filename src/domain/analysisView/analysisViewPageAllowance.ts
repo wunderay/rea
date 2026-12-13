@@ -42,10 +42,8 @@ let selectedBytes = DEFAULT_ANALYSIS_VIEW_PAGE_BYTES;
 let testingBytes: number | undefined;
 
 // Live bindings, read by every page owner at the moment it sizes a page.
-export let ANALYSIS_VIEW_PAGE_BYTES = DEFAULT_ANALYSIS_VIEW_PAGE_BYTES;
-export let ANALYSIS_VIEW_PAGE_ALLOWANCE = allowanceText(
-  DEFAULT_ANALYSIS_VIEW_PAGE_BYTES,
-);
+export let ANALYSIS_VIEW_PAGE_BYTES: number = selectedBytes;
+export let ANALYSIS_VIEW_PAGE_ALLOWANCE = allowanceText(selectedBytes);
 
 const publish = (): void => {
   ANALYSIS_VIEW_PAGE_BYTES = testingBytes ?? selectedBytes;
