@@ -305,6 +305,20 @@ it("refuses an earlier record whose ID does not match its content", () => {
   });
 });
 
+it("refuses an unmarked bundle that lacks a section every earlier bundle carried", () => {
+  const { source } = earlierSession();
+  const { captures: _captures, ...withoutCaptures } = earlierBundle([source]);
+
+  expect(safeParseEvidenceBundle(withoutCaptures)).toMatchObject({
+    ok: false,
+    error: { kind: "invalid-bundle" },
+  });
+  expect(safeParseEvidenceBundle({ records: [] })).toMatchObject({
+    ok: false,
+    error: { kind: "invalid-bundle" },
+  });
+});
+
 it.each([
   [
     "a later revision",

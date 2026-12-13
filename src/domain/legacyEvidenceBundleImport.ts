@@ -32,6 +32,20 @@ import { InvalidResidualUnknownGraphError } from "./residualUnknownGraphError.js
  * renamed and their revision chains rebuilt.
  */
 
+/**
+ * Sections every published earlier bundle carried (REA 6.0 through format 1);
+ * manifests are rebuilt from records, but their presence marks a real bundle.
+ */
+const REQUIRED_EARLIER_BUNDLE_SECTIONS = [
+  "artifacts",
+  "providers",
+  "environments",
+  "scenarios",
+  "captures",
+  "unknowns",
+  "records",
+] as const;
+
 /** Members an earlier bundle may carry; manifests are rebuilt from records. */
 const EARLIER_BUNDLE_SECTIONS = new Set([
   "evidence_format",
@@ -152,6 +166,19 @@ const earlierBundleSections = (input: Record<string, unknown>): void => {
         input,
       },
     ]);
+  const missing = REQUIRED_EARLIER_BUNDLE_SECTIONS.filter(
+    (key) => !Array.isArray(input[key]),
+  );
+  if (missing.length > 0)
+    throw new z.ZodError(
+      missing.map((key) => ({
+        code: "invalid_type" as const,
+        expected: "array" as const,
+        path: [key],
+        message: `Earlier-format bundle section ${key} must be an array`,
+        input: input[key],
+      })),
+    );
 };
 
 /**
@@ -279,13 +306,7 @@ export const importEarlierEvidenceBundle = (
   if (bundleFormat.kind === "earlier") earlierBundleSections(input);
   const records: unknown[] = input.records;
   const unknowns = located(["unknowns"], () =>
-    z
-      .array(residualUnknownSchema)
-      .parse(
-        bundleFormat.kind === "earlier" && input.unknowns === undefined
-          ? []
-          : input.unknowns,
-      ),
+    z.array(residualUnknownSchema).parse(input.unknowns),
   );
 
   const earlier = earlierRecordNodes(
