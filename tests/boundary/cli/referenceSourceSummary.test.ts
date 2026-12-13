@@ -5,7 +5,7 @@ import { join } from "node:path";
 import canonicalize from "canonicalize";
 import { describe, expect } from "vitest";
 
-import { parseHistoricalSourceGraph } from "../../../src/domain/referenceSourceGraph.js";
+import { historicalSourceGraphSchema } from "../../../src/domain/referenceSourceGraph.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { cliTest } from "../../support/cli/cliFixture.js";
 
@@ -37,7 +37,7 @@ describe.skipIf(process.platform === "win32")(
           });
         const complete = await run();
         expect(complete.exitCode).toBe(0);
-        const graph = parseHistoricalSourceGraph(complete.json);
+        const graph = historicalSourceGraphSchema.parse(complete.json);
         const graphJson = canonicalize(graph);
         if (graphJson === undefined)
           throw new TypeError("Unserializable complete graph");
@@ -176,11 +176,7 @@ describe("compiled historical-source summary input boundaries", () => {
       " ",
       "\t",
       "1\n",
-      "0x1",
-      "0b1",
-      "1e0",
       "+1",
-      "1.0",
       "-0",
       "-1",
       "1.5",
@@ -195,9 +191,13 @@ describe("compiled historical-source summary input boundaries", () => {
       const root = await createTestTempDirectory(
         "rea-reference-summary-input-",
       );
-      const result = await cli.run({
+      const invocation = {
         arguments: ["import-reference-source", root, ...options, "--json"],
         cwd: root,
+      };
+      const result = await cli.run({
+        ...invocation,
+        freshProcess: label === "--outline-depth=",
       });
       expect(result.exitCode).toBe(1);
       expect(result.json).toMatchObject({
@@ -211,6 +211,32 @@ describe("compiled historical-source summary input boundaries", () => {
       expect(result.stdout).not.toContain("HistoricalSourceGraph");
       expect(result.stdout).not.toContain("HistoricalSourceSummary");
     });
+  }
+
+  // Hexadecimal, binary, exponent and integral-fraction spellings are
+  // accepted again as an outline depth of 1.
+  for (const value of ["0x1", "0b1", "1e0", "1.0"]) {
+    cliTest(
+      `accepts ${JSON.stringify(value)} as an outline depth`,
+      async ({ cli }) => {
+        const root = await createTestTempDirectory(
+          "rea-reference-summary-input-",
+        );
+        const result = await cli.run({
+          arguments: [
+            "import-reference-source",
+            root,
+            "--detail",
+            "summary",
+            "--outline-depth",
+            value,
+            "--json",
+          ],
+          cwd: root,
+        });
+        expect(result.json).not.toMatchObject({ code: "VALIDATION_ERROR" });
+      },
+    );
   }
 
   for (const options of [

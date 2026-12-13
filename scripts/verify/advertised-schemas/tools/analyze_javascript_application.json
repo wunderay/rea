@@ -1,0 +1,39 @@
+{
+  "schemas": {
+    "input compact": "6911361f3a19b71e",
+    "input full": "6911361f3a19b71e",
+    "output compact": "e345f0377ecbe795",
+    "output full": "42e9020d31565e02"
+  },
+  "patterns": {
+    "input": ["^(?:[\\x2f\\\\]|[A-Za-z]:[\\x2f\\\\])[^\\x00]*$"],
+    "output": [
+      "^/[^\\x00]*(?:\\x00[^\\x00]*)*$",
+      "^0x[0-9A-Fa-f]{1,16}$",
+      "^[0-9a-f]{32}$",
+      "^[0-9a-f]{64}$",
+      "^[0-9a-f]{8}$",
+      "^[^\\x00]*$",
+      "^agm_[0-9a-f]{64}$",
+      "^art_[0-9a-f]{64}$",
+      "^ev_[0-9a-f]{64}$",
+      "^ic_[0-9a-f]{64}$",
+      "^jag_[0-9a-f]{64}$",
+      "^jag_edge_[0-9a-f]{64}$",
+      "^jag_node_[0-9a-f]{64}$",
+      "^jag_observation_[0-9a-f]{64}$",
+      "^jsg:[0-9a-f]{32}$",
+      "^jso:[0-9a-f]{32}$",
+      "^jsr:[0-9a-f]{32}$",
+      "^jsrg_[0-9a-f]{64}$",
+      "^jsrg_evidence_[0-9a-f]{64}$",
+      "^jsrg_fingerprint_[0-9a-f]{64}$",
+      "^jsrg_node_[0-9a-f]{64}$",
+      "^jsrg_relation_[0-9a-f]{64}$",
+      "^jsrg_unknown_[0-9a-f]{64}$",
+      "^jsri:[0-9a-f]{64}$",
+      "^jss:[0-9a-f]{32}$",
+      "^occ_[0-9a-f]{64}$"
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schemas": {
+    "input compact": "957e0a1d7fa1bd33",
+    "input full": "957e0a1d7fa1bd33",
+    "output compact": "4babf3ed292a48aa",
+    "output full": "0f049ef5970cb9ee"
+  },
+  "patterns": {
+    "output": [
+      "^0x[0-9A-Fa-f]{1,16}$",
+      "^0x[0-9a-f]+$",
+      "^[0-9a-f]{64}$",
+      "^[^\\x00]*$",
+      "^ev_[0-9a-f]{64}$"
+    ]
+  }
+}

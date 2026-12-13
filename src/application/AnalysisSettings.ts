@@ -1,3 +1,4 @@
+import { runWithAnalysisOperationSnapshot } from "../domain/analysisOperationSnapshot.js";
 import { projectAnalysisError } from "../domain/analysisErrorProjection.js";
 import { launchAnalysisSetting } from "../config/analysisSettings.js";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -19,6 +20,7 @@ import { analysisInputErrorFromIssues } from "../domain/inputIssueProjection.js"
 import { AnalysisInputError } from "../domain/analysisErrorCore.js";
 import { err, ok } from "../domain/result.js";
 
+/** Whether a tool or a setting names the operation. */
 /** One runtime's admitted overrides and operation snapshots; never writes configuration. */
 export class AnalysisSettings {
   readonly #accepted = new AsyncLocalStorage<AnalysisSettingsSnapshot>();
@@ -42,9 +44,15 @@ export class AnalysisSettings {
   readonly read = (): AnalysisSettingsSnapshot =>
     this.#accepted.getStore() ?? this.#current;
   run<Value>(operation: () => Value): Value {
-    return this.#accepted.run(this.#current, operation);
+    return this.#accepted.run(this.#current, () =>
+      runWithAnalysisOperationSnapshot(this.#current, operation),
+    );
   }
+  /** Describe the settings an optional tool, operation or provider selects; an unmatched operation selects no settings. */
   inspect(input: z.infer<typeof inspectAnalysisSettingsInputSchema> = {}) {
+    return this.#snapshot(input);
+  }
+  #snapshot(input: z.infer<typeof inspectAnalysisSettingsInputSchema>) {
     return {
       revision: this.#current.revision,
       scope: "rea-runtime" as const,
@@ -82,7 +90,10 @@ export class AnalysisSettings {
         new AnalysisInputError(
           "update_analysis_settings",
           {
-            userMessage: `Settings revision conflict: expected ${input.data.expected_revision}, current ${this.#current.revision}. Inspect settings before retrying.`,
+            // The revision is well formed; the settings changed since it was read.
+            conformsToInputContract: true,
+            userMessage: `Settings revision conflict: expected ${input.data.expected_revision}, current ${this.#current.revision}.`,
+            remediationAction: `Call inspect_analysis_settings to review the current settings, then retry with expected_revision ${this.#current.revision}.`,
           },
           [
             {
@@ -122,7 +133,7 @@ export class AnalysisSettings {
         >,
       });
     return ok({
-      ...this.inspect({ settings: ids }),
+      ...this.#snapshot({ settings: ids }),
       changed,
       changes: ids.map((setting) => {
         const oldValue = previous.get(setting);
@@ -134,7 +145,7 @@ export class AnalysisSettings {
         };
       }),
       active_work_changed: false as const,
-      rea_restart_required: false as const,
+      pending_restart: false as const,
     });
   }
   #describe(setting: AnalysisSettingId) {
@@ -156,6 +167,10 @@ export class AnalysisSettings {
       minimum: definition.minimum,
       maximum: definition.maximum,
       applies_at: definition.appliesAt,
+      update_mode: definition.updateMode,
+      ...(override === undefined && !launch.ok
+        ? {}
+        : { pending_restart: false as const }),
       provider: definition.provider,
       operations: [...definition.operations],
       ...(definition.environment === undefined

@@ -47,6 +47,7 @@ describe("CLI --sensitive-value parser diagnostics", () => {
         `--sensitiveValue=${LITERAL}`,
         `--no-${LITERAL}`,
       ],
+      // The schema key spelling declares the value like the documented flag.
       message: "Unknown flag: --no-[REDACTED]",
     },
     {
@@ -68,7 +69,11 @@ describe("CLI --sensitive-value parser diagnostics", () => {
       const result = await cli.run({ arguments: [...arguments_, "--json"] });
 
       expectExcluded(result);
-      expect(JSON.parse(result.stdout)).toEqual({ code: "UNKNOWN", message });
+      expect(JSON.parse(result.stdout)).toEqual({
+        code: "PARSE_ERROR",
+        message,
+        retryable: false,
+      });
     },
   );
 
@@ -79,7 +84,7 @@ describe("CLI --sensitive-value parser diagnostics", () => {
         arguments: [
           ...CAPTURE,
           "har",
-          ...["flag", "code", "UNKNOWN"].flatMap((literal) => [
+          ...["flag", "code", "PARSE_ERROR"].flatMap((literal) => [
             "--sensitive-value",
             literal,
           ]),
@@ -90,8 +95,9 @@ describe("CLI --sensitive-value parser diagnostics", () => {
 
       expect(result.exitCode).toBe(1);
       expect(JSON.parse(result.stdout)).toEqual({
-        code: "UNKNOWN",
+        code: "PARSE_ERROR",
         message: "Unknown [REDACTED]: --no-x",
+        retryable: false,
       });
     },
   );
@@ -112,8 +118,7 @@ describe("CLI --sensitive-value parser diagnostics", () => {
       expectExcluded(result, ["mitmproxy"]);
       expect(JSON.parse(result.stdout)).toMatchObject({
         code: "VALIDATION_ERROR",
-        message:
-          "REA could not read the command arguments. Check the named argument and its expected type, then try again.",
+        message: expect.stringMatching(/arguments.*expected type/iu),
         fieldErrors: [
           expect.objectContaining({ code: "invalid_value", path: "format" }),
         ],
@@ -129,8 +134,9 @@ describe("CLI --sensitive-value parser diagnostics", () => {
       });
       expect(undeclared.exitCode).toBe(1);
       expect(JSON.parse(undeclared.stdout)).toEqual({
-        code: "UNKNOWN",
+        code: "PARSE_ERROR",
         message: `Unknown flag: --no-${LITERAL}`,
+        retryable: false,
       });
 
       // An accepted output value is honored, so the service failure is JSON.

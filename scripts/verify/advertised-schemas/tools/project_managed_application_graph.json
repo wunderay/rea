@@ -1,0 +1,22 @@
+{
+  "schemas": {
+    "input compact": "d5c857c05152bd62",
+    "input full": "d5c857c05152bd62",
+    "output compact": "4babf3ed292a48aa",
+    "output full": "8482c6ad85e7406f"
+  },
+  "patterns": {
+    "output": [
+      "^0x[0-9A-Fa-f]{1,16}$",
+      "^[0-9a-f]{64}$",
+      "^[^\\x00]*$",
+      "^art_[0-9a-f]{64}$",
+      "^ev_[0-9a-f]{64}$",
+      "^jag_[0-9a-f]{64}$",
+      "^jag_edge_[0-9a-f]{64}$",
+      "^jag_node_[0-9a-f]{64}$",
+      "^jag_observation_[0-9a-f]{64}$",
+      "^magp_[0-9a-f]{64}$"
+    ]
+  }
+}

@@ -1,34 +1,11 @@
+import {
+  IDA_PROVIDER_IDENTITY,
+  IDA_OPERATIONS,
+} from "./IdaProviderMetadata.js";
 import type { IdaCompatibilityProfile } from "./IdaConfiguration.js";
-import type {
-  AnalysisOperation,
-  CapabilityDescriptor,
-} from "../application/AnalysisProvider.js";
+import type { CapabilityDescriptor } from "../ports/AnalysisProvider.js";
 import { REGEX_MATCHING_LIMITATION } from "../process/RegexMatcher.js";
 
-/** This version identifies REA's adapter, not IDA or the upstream MCP server. */
-export const IDA_PROVIDER_IDENTITY = Object.freeze({
-  id: "ida",
-  name: "IDA MCP adapter",
-  version: "1",
-});
-
-/** Read-only analyst outcomes supported by the upstream compatibility profiles. */
-export const IDA_OPERATIONS = Object.freeze([
-  "list_procedures",
-  "search_procedures",
-  "list_strings",
-  "search_strings",
-  "procedure_address",
-  "procedure_pseudo_code",
-  "procedure_assembly",
-  "procedure_callers",
-  "procedure_callees",
-  "read_function_instructions",
-  "xrefs",
-  "analyze_function",
-  "resolve_containing_procedure",
-  "list_documents",
-] as const satisfies readonly Exclude<AnalysisOperation, "health">[]);
 export type IdaOperation = (typeof IDA_OPERATIONS)[number];
 
 /** Operations only the modern headless profile implements. */
@@ -66,6 +43,9 @@ export const IDA_LIMITATIONS = Object.freeze([
   "Headless workers are released through the upstream database lifecycle. Abrupt termination of REA, its proxy, or the supervisor cannot prove worker cleanup; inspect upstream inventory after an interrupted process.",
   "Complete function body ranges, typed references, unresolved indirect calls, referenced data, and basic blocks are unavailable in this adapter. Empty unsupported dossier facets are unknown, not observed absence.",
 ]);
+
+export const IDA_DATABASE_TARGET_LIMITATION =
+  "Results start from a private copy of the selected IDA database's saved content; unsaved changes held by another IDA session are excluded. The input binary is identified only by the SHA-256 the database records.";
 
 export const IDA_NATIVE_STRING_LIMITATION =
   "Native string observations use upstream C-string rendering; other string representations remain unknown.";

@@ -1,3 +1,7 @@
+import { ENTRY_BYTES } from "./webNetworkRouteTemplates.js";
+import { boundedList } from "../boundedList.js";
+import { ellipsisExcerpt } from "../excerpt.js";
+import { jsonPointerTokens } from "../jsonPointer.js";
 import type { JsonValue } from "../jsonValue.js";
 import { err, ok, type Result } from "../result.js";
 import {
@@ -6,7 +10,6 @@ import {
   at,
   isObject,
   pointerTo,
-  pointerTokens,
   replaceAt,
   same,
   scalarText,
@@ -100,17 +103,11 @@ const LISTED_NAME_CHARS = 120;
 /** Captured member names quoted, so a separator in one cannot read as another, and bounded in count and length. */
 const listed = (members: readonly string[]): string => {
   if (members.length === 0) return "none";
-  const shown = members
-    .slice(0, LISTED_MEMBERS)
-    .map((member) =>
-      JSON.stringify(
-        member.length > LISTED_NAME_CHARS
-          ? `${member.slice(0, LISTED_NAME_CHARS)}…`
-          : member,
-      ),
-    )
+  const { items, omitted } = boundedList(members, LISTED_MEMBERS);
+  const shown = items
+    .map((member) => JSON.stringify(ellipsisExcerpt(member, LISTED_NAME_CHARS)))
     .join(", ");
-  return members.length > LISTED_MEMBERS
+  return omitted > 0
     ? `${shown}, … (${String(members.length)} members; all in the state Evidence)`
     : shown;
 };
@@ -179,9 +176,16 @@ export const valueAt = (
   pointer: string,
 ): JsonValue | undefined => {
   let value: JsonValue | undefined = body;
-  for (const token of pointerTokens(pointer)) {
-    if (Array.isArray(value)) value = value[Number(token)];
-    else if (isObject(value) && Object.hasOwn(value, token))
+  for (const token of jsonPointerTokens(pointer)) {
+    if (Array.isArray(value)) {
+      // JSON Pointer array indexes are canonical decimal tokens; coercing
+      // arbitrary text would make /01 alias /1 and can turn huge indexes into
+      // Infinity.
+      if (!/^(?:0|[1-9]\d*)$/u.test(token)) return undefined;
+      const index = Number(token);
+      if (!Number.isSafeInteger(index)) return undefined;
+      value = value[index];
+    } else if (isObject(value) && Object.hasOwn(value, token))
       value = value[token];
     else return undefined;
   }
@@ -223,14 +227,25 @@ const ruledValue = (
   observed: JsonObject,
   call: WriteCall,
   generate: GenerateValue,
-  referenced?: ReferencedEntity,
+  references: {
+    readonly referenced: ReferencedEntity | undefined;
+    readonly blank: WriteBody["blank"];
+  },
 ): Applied<JsonValue | undefined> => {
   const body = call.body ?? {};
   switch (rule.rule) {
     case "reference":
-      return referencedValue(rule, body, referenced);
-    case "identity":
+      return referencedValue(
+        rule,
+        body,
+        references.referenced,
+        references.blank,
+      );
     case "sequence":
+      return rule.sent === true && Object.hasOwn(body, rule.field)
+        ? ok(body[rule.field]!)
+        : generate(rule);
+    case "identity":
     case "unique":
     case "renewed":
     case "clock":
@@ -239,11 +254,7 @@ const ruledValue = (
     case "made-object":
       return generate(rule);
     case "echo":
-      return ok(
-        Object.hasOwn(body, rule.field)
-          ? echoed(rule, body[rule.field]!)
-          : undefined,
-      );
+      return ok(statedValue(rule, body));
     case "copy": {
       const value = valueAt(body, rule.from);
       return value === undefined
@@ -281,13 +292,13 @@ const templated = (
     : undefined;
 };
 
-/** Apply the rules that derive from fields already written or the call: slugs, templates, stamps and composed strings; why a composed string cannot be rebuilt, if one cannot. */
+/** Apply derived rules or report why a composed string cannot be rebuilt. */
 const derive = (
   rules: readonly FieldRule[],
   observed: JsonObject,
   written: JsonObject,
   sent: JsonObject,
-): string | undefined => {
+): Applied<JsonObject> => {
   for (const rule of rules) {
     if (rule.rule === "slug") {
       const from = ownMember(sent, rule.from);
@@ -309,11 +320,13 @@ const derive = (
         const sources = new Set(
           rule.parts.flatMap((part) => ("from" in part ? [part.from] : [])),
         );
-        return `The write composes ${JSON.stringify(rule.field)} from ${listed([...sources])}, and the entity holds no value one of them can spell.`;
+        return err(
+          `The write composes ${JSON.stringify(rule.field)} from ${listed([...sources])}, and the entity holds no value one of them can spell.`,
+        );
       }
       setOwnMember(written, rule.field, value);
     }
-  return undefined;
+  return ok(written);
 };
 
 /** Members stored only under another name, with the value of the field each is copied whole into, for type checks. */
@@ -325,17 +338,22 @@ const copiedShapes = (
     rules.flatMap((rule): [string, JsonValue][] => {
       if (rule.rule !== "copy" || !Object.hasOwn(observed, rule.field))
         return [];
-      const tokens = pointerTokens(rule.from);
+      const tokens = jsonPointerTokens(rule.from);
       return tokens.length === 1 ? [[tokens[0]!, observed[rule.field]!]] : [];
     }),
   );
 
-/** A create's call with the members it left out that recorded calls sent empty, as the earliest sent them; one a call that left it out showed a default for keeps that default. */
-const withBlanks = (body: WriteBody, call: WriteCall): WriteCall => {
+/** A create's call with the members it left out that recorded calls sent empty, as the earliest sent them; one a call that left it out showed a default for keeps that default, and one `unheld` names stays left out. */
+const withBlanks = (
+  body: WriteBody,
+  call: WriteCall,
+  unheld: ReadonlySet<string>,
+): WriteCall => {
   const given = call.body ?? {};
   const left = (body.blank ?? []).filter(
     ({ member }, index, blank) =>
       !Object.hasOwn(given, member) &&
+      !unheld.has(member) &&
       !(body.defaults ?? []).some((entry) => entry.member === member) &&
       blank.findIndex((entry) => entry.member === member) === index,
   );
@@ -360,7 +378,30 @@ export const createdFields = (
   idField?: string,
 ): Applied<JsonObject> => {
   if (plan.body === null) return err("The tool has no modelled body.");
-  const call = withBlanks(plan.body, sentCall);
+  // A reference the observed entity lacks is one a create left out and stored nothing for, as a call leaving it out does.
+  const unheld = new Set(
+    plan.rules.flatMap((rule) =>
+      rule.rule === "reference" && !Object.hasOwn(observed, rule.field)
+        ? [rule.member]
+        : [],
+    ),
+  );
+  // A member a `sequence` with `sent` numbers when a call leaves it out takes the next number, not an empty value one sent.
+  const numbered = new Set(
+    plan.rules.flatMap((rule) =>
+      rule.rule === "sequence" && rule.sent === true ? [rule.field] : [],
+    ),
+  );
+  const call = withBlanks(
+    {
+      ...plan.body,
+      blank: (plan.body.blank ?? []).filter(
+        ({ member }) => !numbered.has(member),
+      ),
+    },
+    sentCall,
+    unheld,
+  );
   const problem = bodyProblem(plan.body, call, {
     entity: { ...copiedShapes(plan.rules, observed), ...observed },
   });
@@ -370,7 +411,10 @@ export const createdFields = (
     (plan.body.defaults ?? []).map(({ member, value }) => [member, value]),
   );
   for (const rule of plan.rules) {
-    const value = ruledValue(rule, observed, call, generate, referenced);
+    const value = ruledValue(rule, observed, call, generate, {
+      referenced,
+      blank: plan.body.blank,
+    });
     if (!value.ok) return value;
     if (value.value !== undefined)
       setOwnMember(written, rule.field, value.value);
@@ -380,8 +424,7 @@ export const createdFields = (
       delete written[rule.field];
   }
   ownMadeMembers(plan.rules, written, idField);
-  const unspelled = derive(plan.rules, observed, written, call.body ?? {});
-  return unspelled === undefined ? ok(written) : err(unspelled);
+  return derive(plan.rules, observed, written, call.body ?? {});
 };
 
 /** Set each made object's members that hold the entity's identity to the identity it was written with, generated or sent. */
@@ -465,8 +508,13 @@ export const updatedFields = (
   for (const rule of plan.rules) {
     const stated = statedValue(rule, sent);
     if (stated !== undefined) setOwnMember(written, rule.field, stated);
-    else if (rule.rule === "reference" && Object.hasOwn(sent, rule.member)) {
-      const value = referencedValue(rule, sent, referenced);
+    else if (rule.rule === "toggle") {
+      const was = ownMember(before, rule.field);
+      if (typeof was !== "boolean")
+        return err(`The entity holds no flag ${rule.field} to flip.`);
+      setOwnMember(written, rule.field, !was);
+    } else if (rule.rule === "reference" && Object.hasOwn(sent, rule.member)) {
+      const value = referencedValue(rule, sent, referenced, plan.body.blank);
       if (!value.ok) return value;
       if (value.value !== undefined)
         setOwnMember(written, rule.field, value.value);
@@ -489,15 +537,19 @@ export const updatedFields = (
         setOwnMember(written, rule.field, value.value);
     }
   }
-  const unspelled = derive(
-    plan.rules.filter(
-      (rule) => rule.rule !== "slug" || Object.hasOwn(sent, rule.from),
-    ),
-    observed,
-    written,
-    sent,
-  );
-  return unspelled === undefined ? ok(written) : err(unspelled);
+  // A member the call leaves out takes the default a whole-object update showed; one a reference names by its member is not left out.
+  for (const { member, value } of plan.body.defaults ?? [])
+    if (
+      !Object.hasOwn(sent, member) &&
+      !plan.rules.some(
+        (rule) =>
+          rule.rule === "reference" &&
+          rule.field === member &&
+          Object.hasOwn(sent, rule.member),
+      )
+    )
+      setOwnMember(written, member, value);
+  return derive(plan.rules, observed, written, sent);
 };
 
 /** Why a document write's body does not fit what the capture showed: members its plan accepts, as the JSON types the document holds, a member a replacing write dropped keeping the type the initial document showed. */
@@ -556,12 +608,16 @@ export const laterItemFields = (
   views: Iterable<StateView>,
   entities: readonly StateEntity[],
   type: string | null,
+  retain?: (bytes: number) => void,
 ): Set<string> => {
   const fields = new Set<string>();
   for (const view of views)
     if (view.shape === "item" && view.type === type)
       for (const field of view.fields)
-        if (!view.required_fields.includes(field)) fields.add(field);
+        if (!view.required_fields.includes(field) && !fields.has(field)) {
+          retain?.(ENTRY_BYTES);
+          fields.add(field);
+        }
   for (const entity of entities)
     if (entity.type === type)
       for (const held of [
@@ -642,12 +698,12 @@ export const writtenResponse = (
   );
   const answer = (written.unloaded ?? []).reduce<JsonObject>(
     (rendered, path) => {
-      const tokens = pointerTokens(path);
+      const tokens = jsonPointerTokens(path);
       const kept = memberAt(shown, tokens);
-      if (kept !== undefined) return withMemberAt(rendered, tokens, kept);
+      if (kept !== undefined) return updateMemberAt(rendered, tokens, kept);
       // A member the answer left out of an object it showed stays out.
       return isObject(memberAt(shown, tokens.slice(0, -1)))
-        ? withoutMemberAt(rendered, tokens)
+        ? updateMemberAt(rendered, tokens, undefined)
         : rendered;
     },
     entity,
@@ -665,35 +721,22 @@ const memberAt = (
     value,
   );
 
-/** A copy with the value under these member names replaced, when the object holds every one of them. */
-const withMemberAt = (
+/** Update an existing object member, removing it when the value is undefined. */
+const updateMemberAt = (
   object: JsonObject,
   tokens: readonly string[],
-  value: JsonValue,
-): JsonObject => {
-  const [first, ...rest] = tokens;
-  if (first === undefined || !Object.hasOwn(object, first)) return object;
-  if (rest.length === 0) return { ...object, [first]: value };
-  const inner = object[first];
-  return isObject(inner)
-    ? { ...object, [first]: withMemberAt(inner, rest, value) }
-    : object;
-};
-
-/** A copy without the value under these member names, when the object holds every one of them. */
-const withoutMemberAt = (
-  object: JsonObject,
-  tokens: readonly string[],
+  value: JsonValue | undefined,
 ): JsonObject => {
   const [first, ...rest] = tokens;
   if (first === undefined || !Object.hasOwn(object, first)) return object;
   if (rest.length === 0) {
+    if (value !== undefined) return { ...object, [first]: value };
     const { [first]: _dropped, ...kept } = object;
     return kept;
   }
   const inner = object[first];
   return isObject(inner)
-    ? { ...object, [first]: withoutMemberAt(inner, rest) }
+    ? { ...object, [first]: updateMemberAt(inner, rest, value) }
     : object;
 };
 

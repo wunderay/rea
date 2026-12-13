@@ -1,0 +1,24 @@
+{
+  "schemas": {
+    "input compact": "5f97da5fe82202f6",
+    "input full": "5f97da5fe82202f6",
+    "output compact": "4babf3ed292a48aa",
+    "output full": "19e2a94e86088aa6"
+  },
+  "patterns": {
+    "output": [
+      "^0x[0-9A-Fa-f]{1,16}$",
+      "^[0-9a-f]{64}$",
+      "^[^\\x00]*$",
+      "^art_[0-9a-f]{64}$",
+      "^ev_[0-9a-f]{64}$",
+      "^jag_node_[0-9a-f]{64}$",
+      "^jsrg_[0-9a-f]{64}$",
+      "^jsrg_evidence_[0-9a-f]{64}$",
+      "^jsrg_node_[0-9a-f]{64}$",
+      "^jsrg_relation_[0-9a-f]{64}$",
+      "^jsrg_unknown_[0-9a-f]{64}$",
+      "^jsrq_[0-9a-f]{64}$"
+    ]
+  }
+}

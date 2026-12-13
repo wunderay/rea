@@ -1,4 +1,4 @@
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { buildBinary } from "plist";
@@ -29,6 +29,9 @@ it.skipIf(process.platform !== "darwin")(
     await writeFile(sourcePath, source);
     await writeFile(decoyPath, decoy);
     await symlink("physical/child", join(contents, "alias"));
+    const outside = join(root, "Outside.plist");
+    await writeFile(outside, source);
+    await symlink(outside, join(contents, "Outside.plist"));
     const { call } = await connectLocalToolsMcp({
       HOME: root,
       USERPROFILE: root,
@@ -69,6 +72,38 @@ it.skipIf(process.platform !== "darwin")(
       code: "invalid_request",
       details: { issues: [{ path: ["path"] }] },
     });
+    // A plist outside the opened bundle is read instead of refused.
+    for (const requested of [
+      outside,
+      "../Outside.plist",
+      "Contents/Outside.plist",
+    ]) {
+      const read = await call("inspect_plist", { path: requested });
+      expect(read.isError, JSON.stringify(read).slice(0, 2000)).not.toBe(true);
+      expect(
+        parseEvidence(read.structuredContent).normalized_result,
+      ).toMatchObject({ value: { Marker: "physical source" } });
+    }
+    const retired = join(root, "Retired.app");
+    await rename(app, retired);
+    expect(
+      parseMcpToolError(await call("inspect_plist", {})).error,
+    ).toMatchObject({
+      code: "artifact_changed",
+      details: { path: app },
+    });
+    expect((await call("open_binary", { path: outside })).isError).not.toBe(
+      true,
+    );
+    const standalone = await call("inspect_plist", {});
+    expect(standalone.isError).not.toBe(true);
+    expect(
+      parseEvidence(standalone.structuredContent).normalized_result,
+    ).toMatchObject({
+      source_path: outside,
+      value: { Marker: "physical source" },
+    });
+    await rename(retired, app);
     expect(
       Buffer.compare(await readFile(sourcePath), Buffer.from(source)),
     ).toBe(0);

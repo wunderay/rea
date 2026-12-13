@@ -6,30 +6,35 @@ import {
   nativeDisassemblySchema,
   nativeCalleesSchema,
   nativeXrefsSchema,
-  nativeLiteralSearchPattern,
 } from "./IdaNativeProtocol.js";
 import {
   analysisSearchPredicate,
   analysisSearchQuerySchema,
   type AnalysisSearchQuery,
 } from "../domain/analysisSearch.js";
+import { extractRequiredRegexLiteral } from "../domain/regexLiteralCandidate.js";
 import {
   matchRegexValues,
   launchRegexMatchingLimitation,
 } from "../process/RegexMatcher.js";
 import {
   AnalysisInputError,
-  AnalysisCancelledError,
   AnalysisProtocolError,
+  cancelledBy,
 } from "../domain/analysisErrorCore.js";
 import {
   functionDossierSchema,
   functionInstructionWindowSchema,
 } from "../domain/native/functionDossier.js";
 import type { JsonValue } from "../domain/jsonValue.js";
+import type { McpTextReplyKind } from "../providers/McpToolResult.js";
 import type { RelationshipCoverage } from "../domain/relationshipCoverage.js";
 import { combineFunctionRelationshipCoverage } from "../domain/functionCallCoverage.js";
-import { readCallGraphCallees, unavailableCallGraph } from "./IdaCallGraph.js";
+import {
+  readCallGraphCallees,
+  IDA_CALLEE_DISCOVERY,
+  unavailableCallGraph,
+} from "./IdaCallGraph.js";
 import type { IdaMcpConnection } from "./IdaMcpConnection.js";
 import type { IdaOperation } from "./IdaProviderCapabilities.js";
 import {
@@ -41,6 +46,7 @@ import {
   disassemblySchema,
   idaAddressSchema,
   idaFunctionSchema,
+  idaLiteralSearchPattern,
   idaStringsPageSchema,
   legacyCalleesSchema,
   legacyPageSchema,
@@ -65,6 +71,8 @@ export interface IdaRawObservation {
   readonly tool: string;
   readonly arguments: Readonly<Record<string, JsonValue>>;
   readonly result: JsonValue;
+  /** Engine output the upstream reported beside the result, when nonempty. */
+  readonly output?: { readonly stdout: string; readonly stderr: string };
 }
 
 const unknownBody = {
@@ -119,45 +127,65 @@ export class IdaOperationRunner {
       readonly surveyAvailable?: boolean;
       /** The program identity REA admitted, reported by `list_documents`. */
       readonly admittedDocument?: string;
+      /** Answers modern reads through another upstream tool and reports that actual observation. */
+      readonly invoke?: (
+        tool: string,
+        args: Readonly<Record<string, JsonValue>>,
+      ) => Promise<IdaRawObservation>;
     } = {},
   ) {}
 
   async call(
     tool: string,
     args: Readonly<Record<string, JsonValue>>,
+    reply?: McpTextReplyKind,
   ): Promise<JsonValue> {
     if (this.options.signal?.aborted)
-      throw new AnalysisCancelledError(tool, {
-        cause: this.options.signal.reason,
-      });
+      throw cancelledBy(tool, this.options.signal);
     const scoped =
       this.database === undefined ? args : { ...args, database: this.database };
-    const result = await this.connection.call(tool, scoped, {
-      signal: this.options.signal,
-    });
-    this.raw.push({ tool, arguments: scoped, result });
+    const observation =
+      this.options.invoke === undefined
+        ? {
+            tool,
+            arguments: scoped,
+            result: await this.connection.call(tool, scoped, {
+              signal: this.options.signal,
+              ...(reply === undefined ? {} : { reply }),
+            }),
+          }
+        : await this.options.invoke(tool, scoped);
+    this.raw.push(observation);
     if (this.options.signal?.aborted)
-      throw new AnalysisCancelledError(tool, {
-        cause: this.options.signal.reason,
-      });
-    return result;
+      throw cancelledBy(tool, this.options.signal);
+    return observation.result;
   }
 
-  async functions(): Promise<IdaFunction[]> {
+  private get isHexRaysBridge(): boolean {
+    return this.options.invoke !== undefined;
+  }
+
+  async functions(candidatePattern?: string): Promise<IdaFunction[]> {
     const result: IdaFunction[] = [];
+    const count = this.isHexRaysBridge ? 1000 : 100;
     let offset: number | null = 0;
     while (offset !== null) {
       const current: number = offset;
-      const value: z.infer<typeof legacyPageSchema> | undefined =
-        this.protocol === "legacy"
-          ? legacyPageSchema.parse(
-              await this.call("list_functions", { offset, count: 100 }),
-            )
-          : modernPageSchema.parse(
-              await this.call("list_funcs", {
-                queries: { offset, count: 100 },
-              }),
-            )[0];
+      if (this.protocol === "legacy") {
+        const page = legacyPageSchema.parse(
+          await this.call("list_functions", { offset, count: 100 }),
+        );
+        result.push(...page.data.map((fn) => idaFunctionSchema.parse(fn)));
+        offset = nextPageOffset(page.next_offset, current);
+        continue;
+      }
+      const queries =
+        candidatePattern !== undefined && this.isHexRaysBridge
+          ? { offset, count, filter: candidatePattern }
+          : { offset, count };
+      const value = modernPageSchema.parse(
+        await this.call("list_funcs", { queries }),
+      )[0];
       if (value === undefined)
         throw new AnalysisProtocolError("IDA MCP omitted its function page.");
       result.push(...value.data.map((fn) => idaFunctionSchema.parse(fn)));
@@ -189,12 +217,15 @@ export class IdaOperationRunner {
           },
         ],
       );
-    if (this.protocol !== "legacy") {
-      const item = modernLookupSchema.parse(
-        await this.call("lookup_funcs", { queries: [query] }),
-      )[0];
-      return this.lookupFunction(query, item, requestedBy);
-    }
+    if (this.protocol === "legacy") return this.legacyResolve(query);
+    const item = modernLookupSchema.parse(
+      await this.call("lookup_funcs", { queries: [query] }),
+    )[0];
+    return this.lookupFunction(query, item, requestedBy);
+  }
+
+  /** The ida-pro-mcp 1.4 lookup by address or name, resolved to the entry. */
+  private async legacyResolve(query: string): Promise<IdaFunction> {
     const address = idaAddressSchema.safeParse(
       /^0x/iu.test(query) ? query : undefined,
     );
@@ -249,18 +280,39 @@ export class IdaOperationRunner {
       throw new AnalysisProtocolError(
         `IDA function lookup failed for ${query}: ${outcome.missing}`,
       );
+    const message = `IDA could not resolve procedure ${JSON.stringify(query)}: ${outcome.missing}.`;
     throw new AnalysisInputError(
       requestedBy,
       {
         cause: new AnalysisProtocolError(
           `IDA function lookup failed for ${query}: ${outcome.missing}`,
         ),
+        userMessage: message,
+        conformsToInputContract: true,
+        related: { operations: ["list_procedures", "search_procedures"] },
+        selectorRecovery: [
+          {
+            kind: "text",
+            text: "Choose an observed name or address from the current IDA inventory; ",
+          },
+          {
+            kind: "operations",
+            names: ["search_procedures", "list_procedures"],
+            prefix: "",
+            suffix: " reports them. ",
+          },
+          {
+            kind: "text",
+            text: "An inventory miss leaves the function's presence in the artifact unknown.",
+          },
+        ],
       },
       [
         {
-          path: [],
+          path: ["procedure"],
           reason: "invalid_value",
-          message: `IDA could not resolve procedure ${JSON.stringify(query)}: ${outcome.missing}.`,
+          message,
+          observed: { procedure: query },
         },
       ],
     );
@@ -330,56 +382,70 @@ export class IdaOperationRunner {
   }
 
   async strings(
-    nativePattern?: string,
+    candidatePattern?: string,
   ): Promise<{ address: string; value: string }[]> {
     if (this.protocol === "native")
       this.limitations.push(IDA_NATIVE_STRING_LIMITATION);
     const result: { address: string; value: string }[] = [];
+    const limit = this.isHexRaysBridge ? 1000 : 100;
     let offset: number | null = 0;
     while (offset !== null) {
       const current: number = offset;
       if (this.protocol === "legacy") {
-        const page = legacyPageSchema.parse(
+        const legacy = legacyPageSchema.parse(
           await this.call("list_strings", { offset, count: 0 }),
         );
-        for (const item of page.data) {
+        for (const item of legacy.data) {
           const s = legacyStringSchema.parse(item);
           result.push({ address: s.address, value: s.string });
         }
-        offset = nextPageOffset(page.next_offset, current);
-      } else {
-        const page = idaStringsPageSchema.parse(
-          await this.call("find_regex", {
-            pattern:
-              this.protocol === "native"
-                ? (nativePattern ?? "[\\s\\S]*")
-                : "(?s).*",
-            offset,
-            limit: 100,
-          }),
-        );
-        if (page.error !== undefined && page.error !== null)
-          throw new AnalysisProtocolError(
-            `${this.protocol === "native" ? "Native IDA" : "IDA"} string search failed: ${page.error}`,
-          );
-        result.push(
-          ...page.matches.map((s) => ({ address: s.addr, value: s.string })),
-        );
-        offset = nextOffset(page.cursor, current);
+        offset = nextPageOffset(legacy.next_offset, current);
+        continue;
       }
+      const page = idaStringsPageSchema.parse(
+        await this.call("find_regex", {
+          pattern:
+            candidatePattern ??
+            (this.protocol === "native" ? "[\\s\\S]*" : "(?s).*"),
+          offset,
+          limit,
+        }),
+      );
+      if (page.error !== undefined && page.error !== null)
+        throw new AnalysisProtocolError(
+          `${this.protocol === "native" ? "Native IDA" : "IDA"} string search failed: ${page.error}`,
+        );
+      result.push(
+        ...page.matches.map((s) => ({ address: s.addr, value: s.string })),
+      );
+      offset = nextOffset(page.cursor, current);
     }
     return result;
   }
 
+  private async stringAt(
+    address: string,
+  ): Promise<{ address: string; value: string }[]> {
+    const page = idaStringsPageSchema.parse(
+      await this.call("string_at", { addr: address }),
+    );
+    if (page.error !== undefined && page.error !== null)
+      throw new AnalysisProtocolError(
+        `IDA string lookup failed: ${page.error}`,
+      );
+    return page.matches.map((s) => ({ address: s.addr, value: s.string }));
+  }
+
   async assembly(fn: IdaFunction): Promise<IdaDisassembly> {
     if (this.protocol === "legacy") {
-      const result = disassemblySchema.parse(
+      const legacy = disassemblySchema.parse(
         await this.call("disassemble_function", { start_address: fn.address }),
       );
-      this.verifyAssembly(fn, result);
-      return result;
+      this.verifyAssembly(fn, legacy);
+      return legacy;
     }
     let result: IdaDisassembly | undefined;
+    const maxInstructions = this.isHexRaysBridge ? 1000 : 100;
     let offset: number | null = 0;
     while (offset !== null) {
       const page = (
@@ -390,7 +456,7 @@ export class IdaOperationRunner {
         await this.call("disasm", {
           addr: fn.address,
           offset,
-          max_instructions: 100,
+          max_instructions: maxInstructions,
         }),
       );
       if (page.asm === null || page.error !== undefined)
@@ -419,7 +485,14 @@ export class IdaOperationRunner {
       return z
         .string()
         .nullable()
-        .parse(await this.call("decompile_function", { address: fn.address }));
+        .parse(
+          // Legacy decompilation returns plain-text pseudocode.
+          await this.call(
+            "decompile_function",
+            { address: fn.address },
+            "text",
+          ),
+        );
     if (this.protocol === "native") {
       const page = nativeDecompileSchema.parse(
         await this.call("decompile", { addr: fn.address }),
@@ -438,13 +511,14 @@ export class IdaOperationRunner {
       return page.pseudocode;
     }
     const result: string[] = [];
+    const maxLines = this.isHexRaysBridge ? 1000 : 100;
     let offset: number | null = 0;
     while (offset !== null) {
       const page = modernDecompileSchema.parse(
         await this.call("decompile", {
           addr: fn.address,
           offset,
-          max_lines: 100,
+          max_lines: maxLines,
         }),
       );
       if (page.code === null || page.error !== undefined)
@@ -457,15 +531,16 @@ export class IdaOperationRunner {
     return result.join("\n");
   }
 
-  async xrefs(
-    address: string,
-  ): Promise<
-    { address: string; type: string; function: IdaFunction | null }[]
-  > {
+  /** Source addresses referencing `address`, each listed once. */
+  async xrefs(address: string): Promise<string[]> {
     if (this.protocol === "legacy")
-      return legacyXrefsSchema.parse(
-        await this.call("get_xrefs_to", { address }),
-      );
+      return [
+        ...new Set(
+          legacyXrefsSchema
+            .parse(await this.call("get_xrefs_to", { address }))
+            .map((row) => row.address),
+        ),
+      ];
     const page = (
       this.protocol === "native" ? nativeXrefsSchema : modernXrefsSchema
     ).parse(await this.call("xrefs_to", { addrs: [address], limit: 1000 }))[0];
@@ -478,49 +553,31 @@ export class IdaOperationRunner {
       this.limitations.push(
         "Upstream xrefs_to capped results at 1000 references; additional references remain unknown.",
       );
-    return page.xrefs.map((xref) => ({
-      address: xref.addr,
-      type: xref.type,
-      function: xref.fn,
-    }));
+    // Upstream rows are per (source, kind), so one source can appear as both code and data.
+    return [...new Set(page.xrefs.map(({ addr }) => addr))];
   }
 
   async relationships(
     fn: IdaFunction,
     direction: "callers" | "callees",
   ): Promise<IdaRelationships> {
-    const queries: string[] = [];
     const result = new Map<string, ReturnType<typeof identity>>();
-    let coverage: RelationshipCoverage = {
-      status: "unknown",
-      reason: "The legacy relationship response does not report coverage.",
-    };
     if (this.readsCallGraph(direction)) {
-      coverage = await this.addCallGraphCallees(fn, result);
+      const coverage = await this.addCallGraphCallees(fn, result);
       return {
         items: [...result.values()],
         coverage,
+        // An observed graph is available even when its coverage is unknown.
         availability:
+          this.options.callGraphAvailable === false &&
           coverage.status === "unknown"
             ? { available: false, reason: coverage.reason }
             : { available: true },
       };
     }
-    if (this.protocol === "legacy") {
-      const value = await this.call(
-        direction === "callers" ? "get_callers" : "get_callees",
-        { function_address: fn.address },
-      );
-      const items =
-        direction === "callers"
-          ? z.array(idaFunctionSchema).parse(value)
-          : legacyCalleesSchema.parse(value);
-      for (const item of items) {
-        if ("type" in item && item.type === "external")
-          result.set(item.address, identity(item));
-        else queries.push(item.name);
-      }
-    } else if (direction === "callers") {
+    if (this.protocol === "legacy")
+      return this.legacyRelationships(fn, direction, result);
+    if (direction === "callers") {
       this.limitations.push(
         "Upstream xrefs classify references as code or data, without proving call edges. Direct callers are unavailable in this profile.",
       );
@@ -535,48 +592,50 @@ export class IdaOperationRunner {
           status: "unknown",
           reason:
             "Upstream xrefs do not establish direct caller relationships.",
+          limited_directions: ["callers"],
         },
       };
-    } else {
-      const page = (
-        this.protocol === "native" ? nativeCalleesSchema : modernCalleesSchema
-      ).parse(
-        await this.call("callees", { addrs: [fn.address], limit: 500 }),
-      )[0];
-      if (page?.callees == null || page.error !== undefined)
-        throw new AnalysisProtocolError(
-          `IDA callees failed: ${page?.error ?? "missing callees"}`,
-        );
-      if (page.more === true)
-        this.limitations.push(
-          "Upstream callees capped results at 500; additional callees remain unknown.",
-        );
-      coverage =
-        page.more === true
+    }
+    const page = (
+      this.protocol === "native" ? nativeCalleesSchema : modernCalleesSchema
+    ).parse(await this.call("callees", { addrs: [fn.address], limit: 500 }))[0];
+    if (page?.callees == null || page.error !== undefined)
+      throw new AnalysisProtocolError(
+        `IDA callees failed: ${page?.error ?? "missing callees"}`,
+      );
+    if (page.more === true)
+      this.limitations.push(
+        "Upstream callees capped results at 500; additional callees remain unknown.",
+      );
+    const coverage: RelationshipCoverage = {
+      ...(page.more === undefined
+        ? {
+            status: "unknown" as const,
+            reason:
+              "Upstream callees omitted an explicit truncation marker; additional callees remain unknown.",
+            limited_directions: ["callees"] as const,
+          }
+        : page.more
           ? {
-              status: "partial",
+              status: "partial" as const,
               limitations: [
                 "Upstream callees capped results at 500; additional callees remain unknown.",
               ],
+              limited_directions: ["callees"] as const,
             }
-          : page.more === false
-            ? { status: "complete" }
-            : {
-                status: "unknown",
-                reason:
-                  "Upstream callees omitted an explicit truncation marker; additional callees remain unknown.",
-              };
-      for (const item of page.callees) {
-        if ("type" in item && item.type === "external")
-          result.set(
-            item.addr,
-            identity({ address: item.addr, name: item.name }),
-          );
-        else queries.push(item.addr);
-      }
+          : { status: "complete" as const }),
+      discovery: IDA_CALLEE_DISCOVERY,
+    };
+    const querySet = new Set<string>();
+    for (const item of page.callees) {
+      if (item.type === "external")
+        result.set(
+          item.addr,
+          identity({ address: item.addr, name: item.name }),
+        );
+      else querySet.add(item.addr);
     }
-    const querySet = new Set(queries);
-    if (this.protocol !== "legacy" && querySet.size > 0) {
+    if (querySet.size > 0) {
       const rows = modernLookupBatchSchema.parse(
         await this.call("lookup_funcs", { queries: [...querySet] }),
       );
@@ -595,15 +654,45 @@ export class IdaOperationRunner {
         );
         result.set(resolved.address, resolved);
       }
-    } else {
-      for (const query of querySet) {
-        const resolved = identity(await this.resolve(query));
-        result.set(resolved.address, resolved);
-      }
     }
     return {
       items: [...result.values()],
       coverage,
+      availability: { available: true },
+    };
+  }
+
+  /** ida-pro-mcp 1.4 `get_callers` and `get_callees`, which report direct call edges. */
+  private async legacyRelationships(
+    fn: IdaFunction,
+    direction: "callers" | "callees",
+    result: Map<string, ReturnType<typeof identity>>,
+  ): Promise<IdaRelationships> {
+    const value = await this.call(
+      direction === "callers" ? "get_callers" : "get_callees",
+      { function_address: fn.address },
+    );
+    const items =
+      direction === "callers"
+        ? z.array(idaFunctionSchema).parse(value)
+        : legacyCalleesSchema.parse(value);
+    const queries = new Set<string>();
+    for (const item of items) {
+      if ("type" in item && item.type === "external")
+        result.set(item.address, identity(item));
+      else queries.add(item.name);
+    }
+    for (const query of queries) {
+      const resolved = identity(await this.legacyResolve(query));
+      result.set(resolved.address, resolved);
+    }
+    return {
+      items: [...result.values()],
+      coverage: {
+        status: "unknown",
+        reason: "The legacy relationship response does not report coverage.",
+        limited_directions: direction === "callers" ? ["callers"] : ["callees"],
+      },
       availability: { available: true },
     };
   }
@@ -646,8 +735,18 @@ export class IdaOperationRunner {
       operation === "search_procedures" || operation === "search_strings"
         ? analysisSearchQuerySchema.parse(parameters)
         : undefined;
+    const candidateLiteral =
+      query === undefined
+        ? undefined
+        : query.mode === "literal"
+          ? query.pattern
+          : extractRequiredRegexLiteral(query.pattern, query.case_sensitive);
+    const candidatePattern =
+      candidateLiteral === undefined || query === undefined
+        ? undefined
+        : idaLiteralSearchPattern(candidateLiteral, query.case_sensitive);
     if (operation === "list_procedures" || operation === "search_procedures") {
-      const items = (await this.functions()).map((fn) => ({
+      const items = (await this.functions(candidatePattern)).map((fn) => ({
         address: fn.address,
         value: fn.name,
       }));
@@ -658,11 +757,9 @@ export class IdaOperationRunner {
         query === undefined && parameters.address !== undefined
           ? idaAddressSchema.parse(parameters.address)
           : undefined;
-      const nativePattern =
-        this.protocol === "native" && query?.mode === "literal"
-          ? nativeLiteralSearchPattern(query.pattern, query.case_sensitive)
-          : undefined;
-      const items = await this.strings(nativePattern);
+      if (selectedAddress !== undefined && this.isHexRaysBridge)
+        return this.stringAt(selectedAddress);
+      const items = await this.strings(candidatePattern);
       return query !== undefined
         ? this.searchItems(operation, items, query)
         : selectedAddress === undefined
@@ -682,7 +779,7 @@ export class IdaOperationRunner {
     if (operation === "xrefs") {
       const inspectedAddress = idaAddressSchema.parse(parameters.address);
       this.locations.push({ kind: "address", address: inspectedAddress });
-      return (await this.xrefs(inspectedAddress)).map(({ address }) => address);
+      return this.xrefs(inspectedAddress);
     }
     const fn = await this.resolve(
       z.string().min(1).parse(parameters.procedure),
@@ -702,6 +799,7 @@ export class IdaOperationRunner {
           throw new AnalysisProtocolError(
             "This IDA MCP profile cannot distinguish direct callers from other code references.",
           );
+        // The legacy profile reports direct callers.
         const relationships = await this.relationships(
           fn,
           operation === "procedure_callers" ? "callers" : "callees",
