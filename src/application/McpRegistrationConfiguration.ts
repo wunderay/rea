@@ -234,8 +234,11 @@ export const prepareRegistration = async (
       effective.value === undefined
         ? undefined
         : effectiveClientServer(effective.value, PRODUCT_IDENTITY.mcpServerKey),
-      desired.value,
-      inheritedServer,
+      layers
+        .filter(({ sourcePath }) => sourcePath !== client.configPath)
+        .map((layer) =>
+          effectiveClientServer(layer, PRODUCT_IDENTITY.mcpServerKey),
+        ),
     );
     if (foreign.length > 0)
       return err(

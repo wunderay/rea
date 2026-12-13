@@ -95,9 +95,10 @@ refresh to the same origin keeps those settings; switching from a launcher or
 to a different origin drops authentication members (headers, token variables,
 OAuth and request options) so one server's credentials are never sent to
 another host. In clients that merge layered settings field by field, a
-registration is refused when another layer would still give the entry
-authentication written for a different origin; remove it from that layer or
-register a URL on its origin.
+registration is refused when any other layer sets an authentication member
+without selecting a URL on the same origin in that same layer, since the
+member may have been written for another server; remove it from that layer or
+give that layer the URL it belongs to.
 
 Each client gets the remote entry its own documentation describes:
 

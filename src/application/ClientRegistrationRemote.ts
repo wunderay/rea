@@ -147,39 +147,38 @@ export const replaceClientRegistrationRemote = (
 
 /**
  * Authentication members of the effective entry that another configuration
- * layer supplies for a different endpoint. A member counts as the entry's own
- * when the written row carries the same value (the writer already bound it to
- * the URL's origin) or when a lower layer that selects the same origin carries
- * it. Anything else, such as headers inherited from a launcher row, from a
- * lower layer for another host, or from a higher layer, would be sent to the
- * new URL with credentials meant for someone else.
+ * layer supplies for a different endpoint. The written row's members are the
+ * entry's own: the writer already bound them to the URL's origin. Every other
+ * layer that sets a member must itself select a remote URL on the same origin;
+ * a layer that sets one without its own URL, or for another origin, makes the
+ * member foreign. Attribution is per layer, not per merged row, so headers from
+ * one layer are never vouched for by a URL from another, and a merged value is
+ * accepted only when every layer that contributed to it qualifies.
  */
 export const foreignRemoteAuthentication = (
   target: ClientRegistrationTarget,
   url: string,
   effective: unknown,
-  written: unknown,
-  inherited: unknown,
+  /** The rea row of every layer other than the write target, in any order. */
+  otherLayerRows: readonly unknown[],
 ): readonly string[] => {
   const row = clientConfigurationRecordSchema.safeParse(effective);
   if (!row.success) return [];
-  const own = clientConfigurationRecordSchema.safeParse(written);
-  const lower = clientConfigurationRecordSchema.safeParse(inherited);
   const origin = urlOrigin(url);
-  const lowerSameOrigin =
-    lower.success &&
-    origin !== undefined &&
-    urlOrigin(clientRemoteRegistrationUrl(lower.data, target)) === origin;
-  return Object.keys(row.data).filter((key) => {
-    if (!AUTHENTICATION_MEMBER.test(key)) return false;
-    if (
-      own.success &&
-      Object.hasOwn(own.data, key) &&
-      clientConfigurationValuesEqual(own.data[key], row.data[key])
-    )
-      return false;
-    return !(lowerSameOrigin && Object.hasOwn(lower.data, key));
+  const layers = otherLayerRows.flatMap((value) => {
+    const parsed = clientConfigurationRecordSchema.safeParse(value);
+    return parsed.success ? [parsed.data] : [];
   });
+  return Object.keys(row.data).filter(
+    (key) =>
+      AUTHENTICATION_MEMBER.test(key) &&
+      layers.some(
+        (layer) =>
+          Object.hasOwn(layer, key) &&
+          (origin === undefined ||
+            urlOrigin(clientRemoteRegistrationUrl(layer, target)) !== origin),
+      ),
+  );
 };
 
 /**
