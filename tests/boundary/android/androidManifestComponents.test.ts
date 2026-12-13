@@ -226,15 +226,16 @@ const MANIFEST = `<?xml version="1.0" encoding="utf-8"?>
 </manifest>`;
 
 it.each(['a:name=".First" b:name=".Last"', 'b:name=".Last" a:name=".First"'])(
-  "refuses duplicate Android attribute identities: %s",
+  "keeps reading a component with duplicate Android attribute identities: %s",
   (attributes) => {
     const inventory = parseAndroidManifestComponents(
       `<manifest package="com.example" xmlns:a="http://schemas.android.com/apk/res/android" xmlns:b="http://schemas.android.com/apk/res/android"><application><activity ${attributes}/></application></manifest>`,
       "complete",
       "33",
     );
-    expect(inventory).toMatchObject({ status: "unavailable", items: [] });
-    expect(inventory.limitations.join(" ")).toContain("not well-formed XML");
+    expect(inventory.status).toBe("complete");
+    expect(inventory.items).toHaveLength(1);
+    expect(inventory.items[0]?.declared_name).toMatch(/^\.(First|Last)$/u);
   },
 );
 

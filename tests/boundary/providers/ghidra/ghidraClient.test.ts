@@ -1545,7 +1545,7 @@ it("applies one startup deadline and removes the private runtime", async () => {
   await expect(waitForExit(child)).resolves.toBe(true);
 });
 
-it("returns an elapsed startup again until its deadline changes or the client closes", async () => {
+it("imports again after a startup ran out its deadline", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   let deadlineMs = 30;
   const launch = vi.fn<GhidraLauncher["launch"]>();
@@ -1574,17 +1574,19 @@ it("returns an elapsed startup again until its deadline changes or the client cl
     ok: false,
     error: { kind: "timeout", timeoutMs: 30 },
   });
-  // The same target, profile and deadline would run it out again.
-  const repeated = await client.start();
-  expect(launch).toHaveBeenCalledTimes(1);
-  expect(repeated).toEqual(first);
+  // A later start launches a new import under the same deadline.
+  await expect(elapse()).resolves.toMatchObject({
+    ok: false,
+    error: { kind: "timeout", timeoutMs: 30 },
+  });
+  expect(launch).toHaveBeenCalledTimes(2);
 
   deadlineMs = 40;
   await expect(elapse()).resolves.toMatchObject({
     ok: false,
     error: { kind: "timeout", timeoutMs: 40 },
   });
-  expect(launch).toHaveBeenCalledTimes(2);
+  expect(launch).toHaveBeenCalledTimes(3);
 
   await client.close();
   await expect(elapse()).resolves.toMatchObject({
@@ -1592,7 +1594,7 @@ it("returns an elapsed startup again until its deadline changes or the client cl
     error: { kind: "timeout", timeoutMs: 40 },
   });
   vi.useRealTimers();
-  expect(launch).toHaveBeenCalledTimes(3);
+  expect(launch).toHaveBeenCalledTimes(4);
 });
 
 it("forgets an elapsed startup that a close interrupted during its cleanup", async () => {

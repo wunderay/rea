@@ -849,9 +849,7 @@ const decodeCommand = (
     if (versionMin.kind !== "exact")
       throw new MachoReadError(
         machoFailure.malformed(
-          versionMin.kind === "truncated"
-            ? `load command ${index} is too short for a version-min command`
-            : `load command ${index} is too long for a version-min command`,
+          `load command ${index} is too short for a version-min command`,
         ),
       );
     slice.platforms.push(

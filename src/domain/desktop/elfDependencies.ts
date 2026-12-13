@@ -16,7 +16,6 @@ import {
   readElfHeaderFacts,
 } from "../elfFixedHeader.js";
 import {
-  admitElfLoadSegment,
   elfLoadSpans,
   elfProgramHeaderWidth,
   readElfProgramHeader,
@@ -103,6 +102,21 @@ const readBoundedExtent = async (
     : err(`${label} is truncated`);
 };
 
+/** The file offset of `address` in the first file-backed mapping holding it. */
+const firstMappedFileOffset = (
+  mappings: readonly FileMapping[],
+  address: bigint,
+): number | undefined => {
+  const mapping = mappings.find(
+    (candidate) =>
+      address >= candidate.address &&
+      address < candidate.address + BigInt(candidate.size),
+  );
+  return mapping === undefined
+    ? undefined
+    : mapping.offset + Number(address - mapping.address);
+};
+
 const programHeaders = async (
   read: ReadAt,
   header: Buffer,
@@ -134,15 +148,8 @@ const programHeaders = async (
       little,
     );
     if (!parsed.ok) return err(parsed.error.message);
-    if (parsed.value.type === PT_LOAD) {
-      const admitted = admitElfLoadSegment(parsed.value, bits);
-      if (!admitted.ok) return err(admitted.error.message);
-      if (
-        parsed.value.fileSize > 0n &&
-        parsed.value.offset + parsed.value.fileSize > BigInt(size)
-      )
-        return err("ELF load segment is truncated");
-    }
+    // Carved or partial files keep invalid or truncated PT_LOAD segments;
+    // dependency strings are still read wherever they are mapped.
     headers.push(parsed.value);
   }
   return ok(headers);
@@ -380,13 +387,14 @@ const readDependencyTables = async (
     Number(strsz),
     zeroFills,
   );
-  if (!stringsAt.ok)
-    return err(
-      stringsAt.error.reason === "ambiguous"
-        ? "ELF dynamic string table has ambiguous file mappings"
-        : "ELF dynamic string table is not mapped from the file",
-    );
-  const strings = { size, at: BigInt(stringsAt.value), bytes: strsz };
+  // Overlapping (ambiguous) mappings fall back to the first file-backed
+  // segment that contains the table's address.
+  const fallback = stringsAt.ok
+    ? stringsAt.value
+    : firstMappedFileOffset(fileBacked, strtab);
+  if (fallback === undefined)
+    return err("ELF dynamic string table is not mapped from the file");
+  const strings = { size, at: BigInt(fallback), bytes: strsz };
   const names = await dynamicStrings(read, strings, needed, policy);
   if (!names.ok) return names;
   const search = await dynamicStrings(

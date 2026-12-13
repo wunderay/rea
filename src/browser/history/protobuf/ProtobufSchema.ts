@@ -115,29 +115,17 @@ const admitMessageFields = (
   qualified: string,
   budget: ProtobufBudget,
 ): Result<undefined, ProtobufSchemaAdmissionFailure> => {
-  budget.charge(message.field.length * 64);
+  budget.charge(message.field.length * 32);
+  // Out-of-range or reserved field numbers and repeated field names are left
+  // to the registry; only a repeated field number is refused here.
   const fieldNumbers = new Set<number>();
-  const fieldNames = new Set<string>();
   for (const field of message.field) {
     chargeQualifiedName(budget, field.name, qualified);
-    if (
-      field.number < 1 ||
-      field.number > 0x1fffffff ||
-      (field.number >= 19000 && field.number <= 19999)
-    )
-      return malformedDescriptor(
-        `Invalid field number ${field.number} in descriptor message ${message.name}`,
-      );
-    if (fieldNames.has(field.name))
-      return malformedDescriptor(
-        `Duplicate field name ${field.name} in descriptor message ${message.name}`,
-      );
     if (fieldNumbers.has(field.number))
       return malformedDescriptor(
         `Duplicate field number ${field.number} in descriptor message ${message.name}`,
       );
     fieldNumbers.add(field.number);
-    fieldNames.add(field.name);
   }
   return ok(undefined);
 };

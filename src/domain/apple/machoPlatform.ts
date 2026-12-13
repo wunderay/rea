@@ -23,12 +23,13 @@ export const classifyMachoVersionMinCommand = (
   size: number,
 ):
   | { readonly kind: "exact"; readonly platform: MachoVersionMinPlatform }
-  | { readonly kind: "truncated" | "oversized" }
+  | { readonly kind: "truncated" }
   | null => {
   const platform = MACHO_VERSION_MIN_PLATFORMS.get(command);
   if (platform === undefined) return null;
-  if (size === 16) return { kind: "exact", platform };
-  return { kind: size < 16 ? "truncated" : "oversized" };
+  // A cmdsize above 16 is still decoded from its first 16 bytes.
+  if (size >= 16) return { kind: "exact", platform };
+  return { kind: "truncated" };
 };
 
 /**

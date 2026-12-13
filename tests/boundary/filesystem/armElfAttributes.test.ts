@@ -573,16 +573,14 @@ it("retains declared hardware-divide extensions with the v7 declaration", async 
   });
 });
 
-it("refuses a section table inside the declared ELF header extent", async () => {
+it("reads a section table inside a larger declared ELF header extent", async () => {
+  // Only the class-minimum fixed header is reserved again; a larger e_ehsize
+  // is ignored, as the kernel does.
   const bytes = armFixture(V7_ATTRIBUTES, { headerSize: 160 });
-  expect(await refusedAtAdmission(bytes)).toContain(
-    "section header table overlaps the fixed header",
-  );
+  const target = await resolveArm(bytes);
+  expect(target).toMatchObject({ arm: { cpuArch: 10 } });
   const inspection = await inspectArm(bytes);
-  expect(inspection.ok).toBe(false);
-  expect((inspection as { error?: string }).error).toContain(
-    "ELF section header table overlaps the fixed header",
-  );
+  expect(inspection.ok).toBe(true);
 });
 
 it.each([

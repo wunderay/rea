@@ -1284,25 +1284,26 @@ const singleExportImage = (bits: 32 | 64, little: boolean) =>
 
 describe("ELF dynamic symbol null entry", () => {
   it.each([32, 64] as const)(
-    "rejects an ELF%s null symbol with a nonzero field other than st_name",
+    "records an ELF%s null symbol with a nonzero field other than st_name and keeps reading",
     (bits) => {
       for (const little of [true, false]) {
         const width = bits === 64 ? 24 : 16;
         for (let byte = 4; byte < width; byte++) {
           const bytes = singleExportImage(bits, little);
           bytes[NULL_SYMBOL_OFFSET + byte] = 1;
-          expect(() => parseNativeExports(bytes, artifact)).toThrow(
-            BinaryFormatFailure,
+          const result = parse(bytes);
+          expect(result.exports.map(({ name }) => name)).toEqual([
+            "kept_export",
+          ]);
+          expect(result.limitations.join("\n")).toContain(
+            "ELF dynamic symbol 0",
           );
         }
         const named = singleExportImage(bits, little);
         writeNullSymbolName(named, 0x956, little);
         named[NULL_SYMBOL_OFFSET + (bits === 64 ? 4 : 12)] = 0x12;
-        expect(() => parseNativeExports(named, artifact)).toThrow(
-          expect.objectContaining({
-            name: "BinaryFormatFailure",
-            message: "ELF dynamic symbol table null entry has nonzero fields",
-          }),
+        expect(parse(named).limitations.join("\n")).toContain(
+          "has nonzero fields",
         );
       }
     },

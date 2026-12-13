@@ -15,14 +15,17 @@ import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 
 // Model-based lifecycle sequences over one in-process session. The model holds
 // the open target; the invariants are that a path-less managed call analyzes
-// exactly that target or is refused naming open_binary, an explicit path is
-// never remembered, and nothing open survives close_binary. reset_investigation
+// exactly that target, else the last explicit managed path (which is
+// remembered again), or is refused naming open_binary when neither exists, and
+// nothing open survives close_binary. reset_investigation
 // clears records but keeps the engine, so the open target survives it.
 
 type FileKey = "A" | "B";
 
 interface Model {
   open: FileKey | undefined;
+  /** The last path a managed call named explicitly; open, close and reset keep it. */
+  lastExplicit?: FileKey | undefined;
 }
 
 interface Real {
@@ -101,10 +104,11 @@ class ExplicitManaged implements fc.AsyncCommand<Model, Real> {
     readonly file: FileKey,
   ) {}
   check = () => true;
-  async run(_model: Model, real: Real) {
+  async run(model: Model, real: Real) {
     const path = real.files[this.file];
     const result = await succeed(real, this.tool, { path });
     expect(subjectPath(result), `${this.tool} analyzes its path`).toBe(path);
+    model.lastExplicit = this.file;
   }
   toString = () => `${this.tool}(${this.file})`;
 }
@@ -114,7 +118,8 @@ class PathlessManaged implements fc.AsyncCommand<Model, Real> {
   check = () => true;
   async run(model: Model, real: Real) {
     const result = await call(real, this.tool);
-    if (model.open === undefined) {
+    const selected = model.open ?? model.lastExplicit;
+    if (selected === undefined) {
       expect(result.isError, `${this.tool} {} with nothing open`).toBe(true);
       const { error } = parseMcpToolError(result);
       expect(error.remediation.action).toContain("open_binary");
@@ -123,8 +128,8 @@ class PathlessManaged implements fc.AsyncCommand<Model, Real> {
     expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
     expect(
       subjectPath(result),
-      `${this.tool} {} analyzes the open target`,
-    ).toBe(real.files[model.open]);
+      `${this.tool} {} analyzes the open target, else the last explicit path`,
+    ).toBe(real.files[selected]);
   }
   toString = () => `${this.tool}{}`;
 }

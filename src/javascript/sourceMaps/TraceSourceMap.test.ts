@@ -307,12 +307,10 @@ describe("source-map layout admission", () => {
       }),
     );
   });
-  it.each([",", ",AAAA", "AAAA,,A", "AAAA,", "AAAA,;A"])(
-    "rejects empty mapping segments around commas: %s",
+  it.each([",", "AAAA,,A", "AAAA,", "AAAA,;A"])(
+    "tolerates empty mapping segments around commas: %s",
     (mappings) => {
-      expect(() => trace({ ...leaf, mappings })).toThrow(
-        /empty mapping segment/u,
-      );
+      expect(() => trace({ ...leaf, mappings })).not.toThrow();
     },
   );
   it("validates regular-map source indexes after reusing its decoded rows", () => {

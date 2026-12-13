@@ -765,7 +765,7 @@ it("rejects an extended section count stored in section zero", async () => {
   );
 });
 
-it("checks direct section count encoding in notes and the native directory", async () => {
+it("reads a reserved direct section count as a plain count in notes and the native directory", async () => {
   const bytes = elfExtendedSectionCountFixture();
   const sectionZero = Number(bytes.readBigUInt64LE(40));
   bytes.writeBigUInt64LE(0n, sectionZero + 32);
@@ -776,11 +776,9 @@ it("checks direct section count encoding in notes and the native directory", asy
   ).toBe(".note.gnu.build-id");
 
   bytes.writeUInt16LE(0xff00, 60);
-  const reason = /e_shnum uses a reserved direct section count/u;
-  await expect(parse(bytes)).rejects.toThrow(reason);
-  expect(() => readElfDirectoryFromBuffer(bytes, "elf-directory")).toThrow(
-    reason,
-  );
+  await expect(parse(bytes)).resolves.toMatchObject({
+    coverage: { status: "complete" },
+  });
 });
 
 const repeatedNotes = (count: number, notes: Buffer): Buffer => {
@@ -1447,7 +1445,7 @@ it("rejects 64-bit auxv tags and out-of-range page sizes with core: null without
 });
 
 it.each([32, 64] as const)(
-  "leaves ELF%d NT_FILE mappings unknown when the descriptor contains a surplus pathname",
+  "keeps ELF%d NT_FILE mappings when the descriptor contains a surplus pathname",
   async (bits) => {
     const little = bits === 64;
     const file = coreFileNote(
@@ -1497,7 +1495,7 @@ it.each([32, 64] as const)(
     for (const entry of malformed.entries)
       expect(entry).toMatchObject({
         type_name: "core_file",
-        core: null,
+        core: { file: { count: 1, mappings: [{ path: "/bin/app" }] } },
         descriptor: { bytes: payload.length, sha256 },
       });
   },

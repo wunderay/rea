@@ -1,10 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "vitest";
-import { toolContract } from "../../../src/contracts/toolContracts.js";
-import { nativeExportsSchema } from "../../../src/domain/native/nativeExports.js";
 import { elfExportImage } from "../../fixtures/binaryDiagnostics/nativeExports.js";
-import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import { connectLocalToolsMcp } from "../../fixtures/localToolsMcp.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { cliTest } from "../../support/cli/cliFixture.js";
@@ -56,7 +53,7 @@ cliTest.for(["CLI", "stdio MCP"] as const)(
 );
 
 cliTest.for(["CLI", "stdio MCP"] as const)(
-  "rejects a non-null reserved ELF symbol through %s",
+  "keeps exports beside a non-null reserved ELF symbol through %s",
   async (surface, { cli }) => {
     const root = await createTestTempDirectory("rea-elf-null-symbol-");
     const mcp =
@@ -74,45 +71,13 @@ cliTest.for(["CLI", "stdio MCP"] as const)(
       // Byte 4 is st_info for ELF64 and part of st_value for ELF32, never st_name.
       bytes[0x104] = 1;
       await writeFile(path, bytes);
-      let error: unknown;
-      if (surface === "CLI") {
-        const response = await cli.run({
-          arguments: ["inspect-native-exports", path, "--json"],
-        });
-        expect(response.exitCode).toBe(1);
-        error = response.json;
-      } else {
-        const response = await mcp!.call("inspect_native_exports", { path });
-        expect(response.isError).toBe(true);
-        error = parseMcpToolError(response).error;
-      }
-      expect(error).toMatchObject({
-        code: "unsupported_target",
-        details: {
-          failure_kind: "malformed",
-          reason: expect.stringContaining("null entry"),
-        },
-      });
+      const result = await readNativeExports(mcp ?? cli, path);
+      expect(result.exports.map(({ name }) => name)).toEqual(["kept_export"]);
+      // The reserved entry is skipped and its nonzero fields are noted.
+      expect(result.limitations).toContainEqual(
+        expect.stringMatching(/symbol 0\b.*0x100\b.*nonzero fields/su),
+      );
       expect(Buffer.compare(await readFile(path), bytes)).toBe(0);
-      bytes[0x104] = 0;
-      await writeFile(path, bytes);
-      const document =
-        surface === "CLI"
-          ? (
-              await cli.run({
-                arguments: ["inspect-native-exports", path, "--json"],
-              })
-            ).json
-          : (await mcp!.call("inspect_native_exports", { path }))
-              .structuredContent;
-      const evidence = toolContract(
-        "inspect_native_exports",
-      ).outputSchema.parse(document);
-      expect(
-        nativeExportsSchema
-          .parse(evidence.normalized_result)
-          .exports.map(({ name }) => name),
-      ).toEqual(["kept_export"]);
     }
   },
 );

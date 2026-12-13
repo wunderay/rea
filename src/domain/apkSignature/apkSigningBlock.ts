@@ -2,7 +2,6 @@ import { BinaryReader } from "../binaryContainer.js";
 import {
   readZip64DirectoryRecord,
   readZip64Locator,
-  zip64EndUsesSingleVolume,
   zip64LocatorUsesSingleVolume,
   zipEndOfCentralDirectoryCandidates,
   zipEndUsesSingleVolume,
@@ -374,21 +373,6 @@ export const parseZipTailFromReader = async (
               break;
           }
         } else if (
-          !zipEndUsesSingleVolume(eocd, "zip64Classic") ||
-          !zip64EndUsesSingleVolume(record.value)
-        ) {
-          cd = err({
-            kind: "zip64-unsupported",
-            detail:
-              "Zip64 end records do not describe the selected single disk",
-          });
-        } else if (record.value.entriesOnDisk !== record.value.totalEntries) {
-          cd = err({
-            kind: "malformed-zip",
-            offset: recordOffset + ZIP64_END.entriesOnDiskOffset,
-            detail: "single-disk Zip64 entry counts disagree",
-          });
-        } else if (
           record.value.directoryOffset > maximumExact ||
           record.value.directorySize > maximumExact ||
           record.value.totalEntries > maximumExact
@@ -398,6 +382,9 @@ export const parseZipTailFromReader = async (
             detail: "Zip64 sizes exceed safe range",
           });
         } else {
+          // Classic and Zip64 end records that disagree about the single
+          // disk, or single-disk entry counts that disagree, are read from the
+          // Zip64 record instead of refusing the archive.
           cd = ok({
             offset: Number(record.value.directoryOffset),
             size: Number(record.value.directorySize),

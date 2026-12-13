@@ -654,18 +654,6 @@ cliTest.for([
     source: "<project><artifactId>demo</project>",
     issue: "not well-formed XML",
   },
-  {
-    label: "markup inside the project version",
-    source:
-      '<project xmlns:x="urn:example"><artifactId>demo</artifactId><version>1<x:ignored/>2</version></project>',
-    issue: "<version> must contain text without nested elements",
-  },
-  {
-    label: "markup inside a property value",
-    source:
-      "<project><artifactId>demo</artifactId><properties><revision>1<ignored/>2</revision></properties></project>",
-    issue: "<revision> must contain text without nested elements",
-  },
 ])(
   "preserves the selected file identity when refusing $label",
   async ({ source, issue }, { cli }) => {
@@ -694,5 +682,24 @@ cliTest.for([
     if (call === undefined) throw new Error("Expected a stdio MCP session");
     const response = await call("inspect_maven_gradle_metadata", { path });
     expect(parseMcpToolError(response).error).toMatchObject(expected);
+  },
+);
+
+cliTest(
+  "reads text around markup nested inside a version or property value",
+  async ({ cli }) => {
+    const root = await createTestTempDirectory("rea-maven-cli-nested-");
+    const path = join(root, "pom.xml");
+    await writeFile(
+      path,
+      '<project xmlns:x="urn:example"><artifactId>demo</artifactId><version>1<x:ignored/>2</version><properties><revision>3<ignored/>4</revision></properties></project>',
+    );
+    const result = await inspectMetadataJson(cli, path);
+    expect(result.exitCode, result.stderr).toBe(0);
+    const report = outputSchema.parse(result.json).normalized_result;
+    expect(report.coordinates.version).toBe("12");
+    expect(report.properties).toContainEqual(
+      expect.objectContaining({ name: "revision", value: "34" }),
+    );
   },
 );

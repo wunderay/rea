@@ -16,18 +16,19 @@ import type { ProviderOperation } from "./providerOperationToolHandler.js";
 
 /**
  * Route managed PE/CLI operations to the execution-free managed reader. A
- * call without `path` reads the active target when it is a managed PE; the
- * router keeps no selection of its own, so close, reset and target switches
- * cannot leave an earlier path in effect.
+ * call without `path` reads the active target when it is a managed PE, else
+ * the managed file last selected through this server; the selection lasts as
+ * long as the returned router. The open target wins, so close, reset and
+ * target switches never hide it behind an earlier path.
  */
-export const managedAnalysisForAdmission =
-  (
-    activeTarget: (() => BinaryTarget | undefined) | undefined,
-    createManagedBinarySession: () =>
-      | ManagedBinarySessionPort
-      | Promise<ManagedBinarySessionPort>,
-  ): ((analysis: AnalysisOperationPort) => AnalysisOperationPort) =>
-  (analysis) => ({
+export const managedAnalysisForAdmission = (
+  activeTarget: (() => BinaryTarget | undefined) | undefined,
+  createManagedBinarySession: () =>
+    | ManagedBinarySessionPort
+    | Promise<ManagedBinarySessionPort>,
+): ((analysis: AnalysisOperationPort) => AnalysisOperationPort) => {
+  let selectedManagedPath: string | undefined;
+  return (analysis) => ({
     execute: async (operation, parameters, executionOptions) => {
       if (!isManagedToolName(operation))
         return analysis.execute(operation, parameters, executionOptions);
@@ -38,9 +39,11 @@ export const managedAnalysisForAdmission =
           ? requestedPath
           : target?.format === "pe" && target.managed
             ? target.path
-            : undefined;
+            : selectedManagedPath;
       if (path === undefined)
         return err(missingManagedTarget(operation, target !== undefined));
+      if (typeof requestedPath === "string")
+        selectedManagedPath = requestedPath;
       return runManagedProviderExecution(
         { createManagedBinarySession },
         path,
@@ -50,6 +53,7 @@ export const managedAnalysisForAdmission =
       );
     },
   });
+};
 
 /** Omitting `path` conforms to the schema; the session supplies no managed target. */
 const missingManagedTarget = (

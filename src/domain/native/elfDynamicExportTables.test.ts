@@ -240,13 +240,15 @@ describe("ELF dynamic reserved symbol compatibility", () => {
 });
 
 describe("malformed ELF dynamic export declarations", () => {
+  it("skips a reserved symbol with nonzero st_info and keeps reading", () => {
+    const bytes = elfDynamicExportsImage();
+    bytes[0x200 + 4] = 0x12;
+    // The reserved entry is skipped with a limitation instead of refusing.
+    expect(() => parse(bytes)).not.toThrow();
+    expect(JSON.stringify(parse(bytes))).toContain("nonzero fields");
+  });
+
   it.each([
-    {
-      name: "a reserved symbol with nonzero st_info",
-      mutate: (bytes: Buffer) => {
-        bytes[0x200 + 4] = 0x12;
-      },
-    },
     {
       name: "a dynamic table without DT_NULL",
       mutate: (bytes: Buffer) => bytes.writeBigUInt64LE(1n, 0x400 + 5 * 16),

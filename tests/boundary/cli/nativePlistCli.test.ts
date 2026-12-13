@@ -28,7 +28,7 @@ describe.skipIf(process.platform !== "darwin")(
   "native plist CLI selection",
   () => {
     cliTest(
-      "inspects an outside plist only as its own target",
+      "inspects an outside plist from an opened bundle and as its own target",
       async ({ cli }) => {
         const directory = await createTestTempDirectory("rea-plist-cli-scope-");
         const app = join(directory, "Example.app");
@@ -48,12 +48,9 @@ describe.skipIf(process.platform !== "darwin")(
             "--json",
           ],
         });
-        expect(scoped.exitCode).toBe(1);
+        expect(scoped.exitCode, scoped.stderr).toBe(0);
         expect(scoped.json).toMatchObject({
-          code: "invalid_request",
-          details: {
-            issues: [{ path: ["relativePath"], reason: "invalid_value" }],
-          },
+          normalized_result: { value: { Marker: "standalone" } },
         });
         const standalone = await cli.run({
           arguments: ["inspect-plist", outside, "--json"],

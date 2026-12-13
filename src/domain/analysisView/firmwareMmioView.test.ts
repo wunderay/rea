@@ -1,7 +1,6 @@
 import { ANALYSIS_VIEW_PAGE_BYTES } from "./analysisViewErrors.js";
 import { describe, expect, it, afterAll } from "vitest";
 import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
-import { AnalysisInputError } from "../analysisErrorCore.js";
 import { parseFirmwareMmioSynthesis } from "../firmware/firmwareMmioSynthesisParser.js";
 import { parseSvdPeripheralMap } from "../firmware/firmwareSvdPeripherals.js";
 import { projectAnalysisView } from "./analysisView.js";
@@ -153,23 +152,13 @@ describe("firmware-mmio analysis view", () => {
     ).toBe(19);
   });
 
-  it("refuses filters a collection cannot apply instead of ignoring them", () => {
+  it("ignores filters a collection cannot apply instead of refusing them", () => {
     for (const view of [
       { collection: "anomalies", peripheral_name: "UART0" },
       { collection: "anomalies", region_kind: "svd_peripheral" },
       { collection: "peripheral_groups", access_kind: "load" },
     ]) {
-      const res = project({ kind: "firmware-mmio", ...view });
-      expect(res.ok).toBe(false);
-      if (res.ok) continue;
-      const field = Object.keys(view).find((key) => key !== "collection");
-      expect(res.error).toBeInstanceOf(AnalysisInputError);
-      expect((res.error as AnalysisInputError).issues).toMatchObject([
-        {
-          path: ["view", field],
-          message: expect.stringContaining("does not support"),
-        },
-      ]);
+      expect(project({ kind: "firmware-mmio", ...view }).ok).toBe(true);
     }
     expect(project({ kind: "firmware-mmio", collection: "anomalies" }).ok).toBe(
       true,

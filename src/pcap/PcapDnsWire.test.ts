@@ -148,11 +148,42 @@ it("does not let a second OPT record clear an earlier extended RCODE", () => {
     opt(1),
     opt(0),
   ]);
-  // RFC 6891 makes more than one OPT record a format error.
+  // The earlier nonzero extended RCODE still rejects the answer.
   expect(parse(bytes)).toMatchObject({
     assigned: [],
     unattributed: ["192.0.2.9"],
     incomplete: true,
+  });
+});
+
+it("keeps decoding a DNS message that carries more than one OPT record", () => {
+  const query = label("612e62", "6578616d706c65");
+  const answer = rr(query, 1, address);
+  const opt = Buffer.concat([
+    Buffer.from([0]),
+    word(41),
+    word(4096),
+    Buffer.alloc(4),
+    word(0),
+  ]);
+  const bytes = Buffer.concat([
+    word(1),
+    word(0x8180),
+    word(1),
+    word(1),
+    word(0),
+    word(2),
+    query,
+    word(1),
+    word(1),
+    answer,
+    opt,
+    opt,
+  ]);
+  expect(parse(bytes)).toMatchObject({
+    assigned: [[0, "192.0.2.9"]],
+    unattributed: [],
+    incomplete: false,
   });
 });
 

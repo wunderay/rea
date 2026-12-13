@@ -94,12 +94,7 @@ const readElfCompressedSectionHeader = (
   )
     return { state: "unsupported", compressionType };
   const declaredSize = reader.word(bits === 64 ? 8 : 4, bits);
-  const alignment = reader.word(bits === 64 ? 16 : 8, bits);
-  if ((alignment & (alignment - 1n)) !== 0n)
-    return {
-      state: "malformed",
-      message: `${subject} has an invalid decoded alignment`,
-    };
+  // ch_addralign is informational for reading; an odd value is not refused.
   return { state: "compressed", compressionType, declaredSize, headerBytes };
 };
 
@@ -336,12 +331,7 @@ const inflateDeclared = (
       const result = nodeCodecResult(
         inflateSync(payload, { info: true, maxOutputLength }),
       );
-      if (result.consumedBytes !== payload.length)
-        return {
-          state: "malformed",
-          message: `${subject} has bytes after its zlib stream`,
-          inflatedBytes,
-        };
+      // Bytes after the zlib stream are ignored, as zlib consumers do.
       decoded = result.buffer;
     }
   } catch (cause: unknown) {

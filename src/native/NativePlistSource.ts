@@ -335,28 +335,18 @@ const assertPlistRootIdentity = (
     throw rootChanged(root);
 };
 
-const plistOutsideBundle = (selection: NativePlistSelection): AnalysisError => {
-  const reason = "it resolves outside the opened bundle";
-  if (selection.origin === "default") return unreadablePlist(selection, reason);
-  const message = `Cannot inspect ${selection.path}: ${reason}. Open that plist as its own target.`;
-  return new AnalysisInputError(
-    "inspect_plist",
-    {
-      userMessage: message,
-      remediationAction: "Open that plist as its own target.",
-    },
-    [{ path: ["path"], reason: "invalid_value", message }],
-  );
-};
-
-/** Resolve the path once for admission, without giving it to command producers. */
+/**
+ * Resolve the path once for admission, without giving it to command
+ * producers. A plist outside the opened bundle is read as a separate file
+ * instead of being refused; only one inside the bundle is bound to its root.
+ */
 const admitBundlePlist = async (
   selection: NativePlistSelection,
   root: string,
-): Promise<AdmittedBundlePlist> => {
+): Promise<AdmittedBundlePlist | undefined> => {
   const directory = await observePlistRoot(root);
   const path = await resolveArtifactSourcePath(selection.path);
-  if (!isPathWithinRoot(root, path)) throw plistOutsideBundle(selection);
+  if (!isPathWithinRoot(root, path)) return undefined;
   return { root, directory, path };
 };
 

@@ -636,7 +636,7 @@ cliTest(
 );
 
 cliTest(
-  "rejects oversized legacy minimum-version commands before admitting platform",
+  "reads the platform from oversized legacy minimum-version commands",
   async ({ cli }) => {
     const app = await fixtureApp();
     const exact = versionMinCommand(LC.VERSION_MIN_IPHONEOS);
@@ -660,15 +660,12 @@ cliTest(
     });
     expect(trace.images.find(({ path }) => path === invalidPath)).toMatchObject(
       {
-        parse_status: "malformed",
-        reason: expect.stringContaining("version-min"),
-        slices: [],
+        parse_status: "parsed",
+        reason: null,
+        slices: [{ platforms: [2] }],
       },
     );
-    expect(trace.coverage).toMatchObject({
-      status: "partial",
-      unparsed_images: expect.arrayContaining([invalidPath]),
-    });
+    expect(trace.coverage.unparsed_images).not.toContain(invalidPath);
   },
 );
 

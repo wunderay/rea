@@ -322,14 +322,11 @@ const inspectMappingLayout = (
   let segments = 0;
   let components = 0;
   let inSegment = false;
-  let afterComma = false;
   let continued = false;
   let digits = 0;
-  const finish = (requiresSegment: boolean): void => {
-    if (requiresSegment && !inSegment)
-      throw malformedSourceMap(
-        "Source-map mappings contain an empty mapping segment.",
-      );
+  // Empty comma-delimited segments (",," or a trailing ",") are tolerated,
+  // as common source-map decoders do.
+  const finish = (): void => {
     if (continued)
       throw malformedSourceMap(
         "Source-map VLQ ends with an unfinished continuation.",
@@ -343,9 +340,7 @@ const inspectMappingLayout = (
   for (const character of mappings) {
     if ((index++ & 0x3fff) === 0) check?.();
     if (character === "," || character === ";") {
-      const isComma = character === ",";
-      finish(isComma || afterComma);
-      afterComma = isComma;
+      finish();
       inSegment = false;
       components = 0;
       if (character === ";") lines += 1;
@@ -375,7 +370,7 @@ const inspectMappingLayout = (
           : limits.decodedRows,
       );
   }
-  finish(afterComma);
+  finish();
   return { lines, segments };
 };
 

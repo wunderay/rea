@@ -1,7 +1,10 @@
 import type { Stats } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { readFileHandleRange } from "../filesystem/readFileHandleRange.js";
-import { parseJsonWithDuplicatePolicy } from "../domain/jsonDuplicateMember.js";
+import {
+  parseJsonWithDuplicatePolicy,
+  parseLastWinsJson,
+} from "../domain/jsonDuplicateMember.js";
 import { retainRoundedAsarSize } from "../domain/asarNode.js";
 
 import { assertArtifactReadActive } from "./ArtifactFileOperation.js";
@@ -482,11 +485,9 @@ export const readAsarHeader = async (
     read: retainRoundedAsarSize,
   });
   if (!parsed.ok) {
-    if (parsed.duplicate !== undefined)
-      throw malformedArtifact(
-        "asar",
-        `ASAR JSON header declares member ${JSON.stringify(parsed.duplicate.name)} more than once in one object (offset ${String(parsed.duplicate.offset)})`,
-      );
+    // A repeated member name keeps JSON.parse's last value, as Electron's
+    // own reader does, instead of refusing the archive.
+    if (parsed.duplicate !== undefined) return parseLastWinsJson(json);
     throw malformedArtifact("asar", "ASAR JSON header is not valid JSON", {
       cause: parsed.cause,
       offset: 16,

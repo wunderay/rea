@@ -50,8 +50,8 @@ UID/GID width and requires the corresponding descriptor length. If either fact
 is insufficient to establish a layout, the note keeps its raw range and hash
 and leaves `core` null.
 
-An `NT_FILE` descriptor with nonzero bytes after its declared filenames
-retains its raw note evidence and leaves `core` null.
+An `NT_FILE` descriptor with nonzero bytes after its declared filenames is
+still decoded; the trailing bytes are ignored.
 
 Linux `CORE` decoding requires System V/unspecified (0) or GNU/Linux (3)
 OSABI with ABI version zero. An unspecified OSABI alone does not establish

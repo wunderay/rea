@@ -694,7 +694,7 @@ it("trusts the PT_NOTE blob over a stale SHT_NOTE entry", async () => {
 });
 
 it.each(["section", "both"] as const)(
-  "only trusts an independently readable SEA program note beside a reserved section count (%s)",
+  "reads a reserved direct section count as a plain count (%s)",
   async (ownership) => {
     const bytes = withElf64DirectSectionCount(
       nodeSeaElf({ ...populated, ownership }),
@@ -705,9 +705,12 @@ it.each(["section", "both"] as const)(
       "r",
     );
     try {
-      const location = await locateNodeSea(handle, bytes.length);
-      if (ownership === "section") expect(location).toBeUndefined();
-      else expect(location).toMatchObject({ carrier: "elf" });
+      const located = locateNodeSea(handle, bytes.length);
+      // The section table is read at its declared size, so only the header
+      // count allowance stands between a section note and recognition.
+      if (ownership === "section")
+        await expect(located).rejects.toMatchObject({ reason: "limit" });
+      else await expect(located).resolves.toMatchObject({ carrier: "elf" });
     } finally {
       await handle.close();
     }

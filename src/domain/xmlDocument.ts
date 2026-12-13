@@ -265,6 +265,31 @@ const EXTERNAL_DOCTYPE = new RegExp(
  */
 type DoctypePolicy = "allow" | "reject" | "external";
 
+const NAMESPACE_WELL_FORMEDNESS_MESSAGES = [
+  "xml prefix must be bound to ",
+  "xmlns prefix must be bound to ",
+  "the default namespace may not be set to ",
+  'may not assign a prefix (even "xmlns") to the URI ',
+  "may not assign the xml namespace to another prefix.",
+  "invalid attempt to undefine prefix in XML 1.0",
+  'tags may not have "xmlns" as prefix.',
+  "unbound namespace prefix: ",
+  "duplicate attribute: {",
+] as const;
+
+/**
+ * Whether namespace well-formedness errors refuse a document. Readers are
+ * lenient; a caller that must agree with a namespace-strict parser elsewhere,
+ * such as an exported evaluator, selects "strict".
+ */
+export type XmlNamespacePolicy = "lenient" | "strict";
+
+/** A saxes report that only namespace resolution, not XML 1.0, refuses. */
+const isNamespaceWellFormednessError = (cause: Error): boolean =>
+  NAMESPACE_WELL_FORMEDNESS_MESSAGES.some((message) =>
+    cause.message.includes(message),
+  );
+
 /**
  * Read XML syntax as a stream, throwing at the first error; it holds only the
  * open elements. Saxes reads a DOCTYPE without checking it, so the policy
@@ -277,6 +302,7 @@ const checkXmlSyntax = (
   doctype: DoctypePolicy,
   listen?: (syntax: SaxesParser<{ xmlns: true }>) => void,
   nameSupported?: (name: string) => boolean,
+  namespaces: XmlNamespacePolicy = "lenient",
 ): void => {
   const syntax = new SaxesParser({
     xmlns: true,
@@ -300,7 +326,21 @@ const checkXmlSyntax = (
   });
   const install = syntax.on.bind(syntax);
   const remove = syntax.off.bind(syntax);
+  // Namespace well-formedness (unbound prefixes, expanded-name duplicate
+  // attributes, rebound xml or xmlns prefixes) is not enforced: saxes reports
+  // it and keeps parsing, so such documents still reach their format reader.
+  let errorHandler: ((cause: Error) => void) | undefined;
+  install("error", (cause: Error) => {
+    if (namespaces === "lenient" && isNamespaceWellFormednessError(cause))
+      return;
+    if (errorHandler === undefined) throw cause;
+    errorHandler(cause);
+  });
   syntax.on = ((name, handler) => {
+    if (name === "error") {
+      errorHandler = handler as (cause: Error) => void;
+      return;
+    }
     if (name === "opentagstart") {
       openHandlers.push(handler as (tag: SaxesStartTagNS) => void);
       return;
@@ -312,6 +352,10 @@ const checkXmlSyntax = (
     install(name, handler);
   }) as typeof syntax.on;
   syntax.off = ((name) => {
+    if (name === "error") {
+      errorHandler = undefined;
+      return;
+    }
     if (name === "opentagstart") {
       openHandlers.length = 0;
       return;
@@ -355,10 +399,17 @@ export const isWellFormedXml = (
   policy: {
     readonly doctype: Exclude<DoctypePolicy, "allow">;
     readonly nameSupported?: (name: string) => boolean;
+    readonly namespaces?: XmlNamespacePolicy;
   },
 ): boolean => {
   try {
-    checkXmlSyntax(source, policy.doctype, undefined, policy.nameSupported);
+    checkXmlSyntax(
+      source,
+      policy.doctype,
+      undefined,
+      policy.nameSupported,
+      policy.namespaces,
+    );
     return true;
   } catch {
     return false;
@@ -527,10 +578,17 @@ export const parseXmlDocument = (
     readonly doctype: DoctypePolicy;
     readonly lineEndings: XmlLineEndings;
     readonly nameSupported?: (name: string) => boolean;
+    readonly namespaces?: XmlNamespacePolicy;
   },
 ): Result<Document, XmlParseFailure> => {
   try {
-    checkXmlSyntax(source, policy.doctype, undefined, policy.nameSupported);
+    checkXmlSyntax(
+      source,
+      policy.doctype,
+      undefined,
+      policy.nameSupported,
+      policy.namespaces,
+    );
   } catch (cause: unknown) {
     return err(xmlFailure(cause));
   }

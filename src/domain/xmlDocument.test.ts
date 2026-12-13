@@ -74,12 +74,20 @@ it("keeps literal line endings and character-reference values distinct", () => {
 it.each([
   '<root xmlns:p="urn:a" xmlns:q="urn:a" p:x="first" q:x="last"/>',
   '<root xmlns:p="urn:a" xmlns:q="urn:a" q:x="last" p:x="first"/>',
-  '<root p:x="unbound"/>',
   '<root xmlns:xml="urn:other"/>',
   '<root xmlns:p="http://www.w3.org/2000/xmlns/"/>',
-])("rejects namespace-invalid XML before DOM projection: %j", (source) => {
+])("admits namespace-invalid but well-formed XML: %j", (source) => {
   expect(
     parseXmlDocument(source, { doctype: "reject", lineEndings: "preserve" }),
+  ).toMatchObject({ ok: true });
+});
+
+it("still refuses an unbound prefix the DOM cannot construct", () => {
+  expect(
+    parseXmlDocument('<root p:x="unbound"/>', {
+      doctype: "reject",
+      lineEndings: "preserve",
+    }),
   ).toMatchObject({ ok: false, error: { kind: "malformed" } });
 });
 

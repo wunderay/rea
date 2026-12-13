@@ -8,6 +8,7 @@ import { AsarArtifactReader } from "../AsarArtifactReader.js";
 import {
   type ArtifactResourceScope,
   ArtifactReaderFailure,
+  ArtifactEntryContentUnavailable,
   type ArtifactEntry,
   type ArtifactReader,
   ArtifactPathRegistry,
@@ -57,6 +58,10 @@ interface ReadContext {
   readonly asarHeaderAdmission: AsarHeaderAdmission | undefined;
   readonly selectedPaths: ReadonlyMap<string, number> | undefined;
   readonly verifiedAsarReaders: ReadonlySet<AsarArtifactReader>;
+  /** Normalized paths that more than one inventory occurrence shares. */
+  readonly collidingPaths: ReadonlySet<string>;
+  /** Colliding paths already bound to the bytes of one occurrence. */
+  readonly acquiredCollidingPaths: Set<string>;
   textBytes: number;
   invalidUtf8: number;
 }
@@ -134,17 +139,6 @@ export const readJavaScriptArtifactFiles = async (
     await reader.prepareContainer(root.sha256, signal, root.size);
     verifiedAsarReaders.add(reader);
   }
-  if (inventory.ambiguousPath !== undefined)
-    throw new ArtifactReaderFailure(
-      "path",
-      `JavaScript artifact path collision: ${JSON.stringify(inventory.ambiguousPath)}. Multiple occurrences share this normalized logical path; inventory retains each occurrence.`,
-      {
-        partialObservation: {
-          kind: "artifact-inventory",
-          inventory: snapshot,
-        } satisfies ArtifactInventoryPartialObservation,
-      },
-    );
   const unavailablePath = sourcePaths?.find((path) =>
     inventory.unavailableFiles.has(path),
   );
@@ -170,6 +164,8 @@ export const readJavaScriptArtifactFiles = async (
     asarHeaderAdmission,
     selectedPaths,
     verifiedAsarReaders,
+    collidingPaths: inventory.collidingPaths,
+    acquiredCollidingPaths: new Set(),
     textBytes: 0,
     invalidUtf8: 0,
   };
@@ -313,11 +309,12 @@ const visitReader = async (
       }
       const expected = context.expected.get(path);
       if (expected === undefined) continue;
-      const text = await readText(context, {
+      const text = await readExpectedText(context, path, {
         reader: frame.reader,
         entry,
         expected,
       });
+      if (text === undefined) continue;
       context.files.push({
         path,
         container_sha256: frame.containerSha256,
@@ -367,6 +364,33 @@ const visitReader = async (
     }
   }
   if (failure !== undefined) throw failure.cause;
+};
+
+/**
+ * Reads one expected entry. Entries that share a normalized path are bound to
+ * the occurrence inventory selected: a sibling whose bytes differ or are
+ * unavailable is skipped, and later siblings are skipped once one matched.
+ */
+const readExpectedText = async (
+  context: ReadContext,
+  path: string,
+  input: ReadTextInput,
+): Promise<JavaScriptArtifactFile["text"] | undefined> => {
+  if (!context.collidingPaths.has(path)) return readText(context, input);
+  if (context.acquiredCollidingPaths.has(path)) return undefined;
+  try {
+    const text = await readText(context, input);
+    context.acquiredCollidingPaths.add(path);
+    return text;
+  } catch (cause) {
+    if (
+      cause instanceof ArtifactEntryContentUnavailable ||
+      (cause instanceof ArtifactReaderFailure &&
+        cause.integrityCheck === "member-identity")
+    )
+      return undefined;
+    throw cause;
+  }
 };
 
 const readText = async (
@@ -462,14 +486,14 @@ const expectedInventory = (
   readonly files: ReadonlyMap<string, ExpectedFile>;
   readonly containers: ReadonlyMap<string, ExpectedContainer>;
   readonly unavailableFiles: ReadonlySet<string>;
-  readonly ambiguousPath: string | undefined;
+  readonly collidingPaths: ReadonlySet<string>;
 } => {
   const nodes = new Map(snapshot.nodes.map((node) => [node.artifact_id, node]));
   const files = new Map<string, ExpectedFile>();
   const containers = new Map<string, ExpectedContainer>();
   const unavailableFiles = new Set<string>();
   const seenPaths = new Map<string, boolean>();
-  let ambiguousPath: string | undefined;
+  const collidingPaths = new Set<string>();
   for (const occurrence of snapshot.occurrences) {
     if (occurrence.logical_path === ".") continue;
     const isNestedAsar =
@@ -482,14 +506,14 @@ const expectedInventory = (
     ) {
       const available = occurrence.artifact_id !== null;
       const priorAvailable = seenPaths.get(occurrence.logical_path);
-      if (priorAvailable !== undefined) {
-        // Unavailable siblings cannot bind content to the wrong occurrence.
-        // Keep them as unknown; any available sibling makes the shared path
-        // ambiguous for acquisition, regardless of encounter order.
-        if (priorAvailable || available)
-          ambiguousPath ??= occurrence.logical_path;
+      if (priorAvailable !== undefined)
+        collidingPaths.add(occurrence.logical_path);
+      // Occurrences that share a normalized path are analysed from the
+      // first one whose bytes are available instead of refusing the run.
+      if (priorAvailable === true || (priorAvailable === false && !available))
         continue;
-      }
+      if (priorAvailable === false)
+        unavailableFiles.delete(occurrence.logical_path);
       seenPaths.set(occurrence.logical_path, available);
     }
     if (occurrence.artifact_id === null) {
@@ -534,7 +558,7 @@ const expectedInventory = (
       kind,
     });
   }
-  return { files, containers, unavailableFiles, ambiguousPath };
+  return { files, containers, unavailableFiles, collidingPaths };
 };
 
 /** Canonical snapshot arrays are already ordered by code-point identity. */

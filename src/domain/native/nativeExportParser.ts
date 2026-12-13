@@ -192,18 +192,17 @@ const reservedElfDynamicSymbolNote = (
   if (!parsed.ok)
     throw new BinaryFormatFailure(parsed.error.kind, parsed.error.message);
   const symbol = parsed.value;
-  if (
+  const otherFieldsNonzero =
     symbol.binding !== 0 ||
     symbol.type !== 0 ||
     symbol.other !== 0 ||
     symbol.section_index !== 0 ||
     symbol.value !== 0n ||
-    symbol.size !== 0n
-  )
-    throw new BinaryFormatFailure(
-      "malformed",
-      "ELF dynamic symbol table null entry has nonzero fields",
-    );
+    symbol.size !== 0n;
+  // Entry zero is the reserved STN_UNDEF record and is always skipped; a
+  // nonzero field is reported as a limitation instead of refusing the read.
+  if (otherFieldsNonzero)
+    return `ELF dynamic symbol 0 at file offset ${hex(fileOffset)} has nonzero fields (st_name ${hex(symbol.name_offset)}, st_shndx ${String(symbol.section_index)}, st_value ${hex(symbol.value)}, st_size ${String(symbol.size)}); the reserved entry was skipped and was not reported as an export.`;
   if (symbol.name_offset === 0) return null;
   return `ELF dynamic symbol 0 at file offset ${hex(fileOffset)} has nonzero st_name ${hex(symbol.name_offset)}. st_info, st_other, st_shndx, st_value and st_size are zero, so the entry was skipped and was not reported as an export.`;
 };

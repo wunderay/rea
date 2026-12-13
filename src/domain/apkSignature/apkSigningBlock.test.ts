@@ -210,29 +210,23 @@ describe("APK signing block locator", () => {
 
 describe("Zip64 volume declarations", () => {
   it.each([16, 20])(
-    "refuses a Zip64 end record naming another volume at field %s",
+    "reads a Zip64 end record naming another volume at field %s from its directory",
     async (field) => {
       const { bytes, recordOffset } = await zip64Tail();
       expect((await parseZipTail(bytes)).ok).toBe(true);
       new DataView(bytes.buffer).setUint32(recordOffset + field, 1, true);
-      expect(await parseZipTail(bytes)).toMatchObject({
-        ok: false,
-        error: { kind: "zip64-unsupported" },
-      });
+      expect((await parseZipTail(bytes)).ok).toBe(true);
     },
   );
 
-  it("accepts deferred classic disk fields but refuses another disk", async () => {
+  it("accepts deferred and disagreeing classic disk fields", async () => {
     const { bytes, eocdOffset } = await zip64Tail();
     const view = new DataView(bytes.buffer);
     view.setUint16(eocdOffset + 4, 0xffff, true);
     view.setUint16(eocdOffset + 6, 0xffff, true);
     expect((await parseZipTail(bytes)).ok).toBe(true);
     view.setUint16(eocdOffset + 6, 1, true);
-    expect(await parseZipTail(bytes)).toMatchObject({
-      ok: false,
-      error: { kind: "zip64-unsupported" },
-    });
+    expect((await parseZipTail(bytes)).ok).toBe(true);
   });
 });
 

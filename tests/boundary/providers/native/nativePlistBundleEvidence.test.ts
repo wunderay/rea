@@ -3,7 +3,6 @@ import { access, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
 import { bindExecutionTarget } from "../../../../src/application/binary/BinarySessionExecution.js";
-import { projectAnalysisError } from "../../../../src/domain/analysisErrorProjection.js";
 import { inspectPlistSchema } from "../../../../src/domain/native/nativeInspection.js";
 import { ok } from "../../../../src/domain/result.js";
 import { NativeMacOSProvider } from "../../../../src/native/NativeMacOSProvider.js";
@@ -16,7 +15,7 @@ import { createTestTempDirectory } from "../../../fixtures/temporaryDirectory.js
 const plist = (marker: string): string =>
   `<plist><dict><key>CFBundleExecutable</key><string>Probe</string><key>Marker</key><string>${marker}</string></dict></plist>`;
 
-it("records bundle plist digests under the executable and keeps outside files separate", async () => {
+it("records bundle plist digests under the executable and reads outside files too", async () => {
   const root = await createTestTempDirectory("rea-plist-bundle-evidence-");
   const app = join(root, "Probe.app");
   const contents = join(app, "Contents");
@@ -105,11 +104,11 @@ it("records bundle plist digests under the executable and keeps outside files se
     "../Outside.plist",
     ...(process.platform === "win32" ? [] : [outsideAlias]),
   ]) {
+    // A plist outside the opened bundle is read instead of refused.
     const selected = await client.execute("inspect_plist", { path });
-    if (selected.ok) throw new Error("Expected scoped selection refusal");
-    expect(projectAnalysisError(selected.error)).toMatchObject({
-      code: "invalid_request",
-      details: { issues: [{ path: ["path"], reason: "invalid_value" }] },
+    if (!selected.ok) throw selected.error;
+    expect(inspectPlistSchema.parse(selected.value.result)).toMatchObject({
+      value: { Marker: "outside" },
     });
   }
   const standalone = new NativeMacOSProvider({}, runner, "darwin").createClient(

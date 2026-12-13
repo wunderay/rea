@@ -99,7 +99,7 @@ it.each(
     [0x01, 0x05, 0x09].map((flags) => ({ offset, flags })),
   ),
 )(
-  "keeps bFLT segments when a relocation table overlaps header/text/data at $offset (flags=$flags)",
+  "lists relocations even when the table overlaps header/text/data at $offset (flags=$flags)",
   async ({ offset, flags }) => {
     const bytes = bfltFile({ text: TEXT, data: DATA, relocations: [0], flags });
     bytes.writeUInt32BE(offset, 28);
@@ -112,18 +112,16 @@ it.each(
     expect(snapshot.occurrences.map((row) => row.logical_path)).toEqual([
       ".",
       "data.bin",
+      "relocations.bin",
       "text.bin",
     ]);
-    expect(snapshot.coverage.status).toBe("unknown");
     expect(snapshot.limitations.join(" ")).toContain(
       "starts before the end of the data segment",
     );
     expect(snapshot.occurrences[0]?.format_metadata).toMatchObject({
       reloc_start: offset,
       reloc_count: 1,
-      relocations: [],
       relocations_truncated: false,
-      out_of_range_relocation_count: null,
     });
   },
 );

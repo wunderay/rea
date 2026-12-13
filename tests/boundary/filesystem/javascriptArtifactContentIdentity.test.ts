@@ -160,7 +160,7 @@ describe("JavaScript artifact ingestion content identities", () => {
   });
 });
 
-it("refuses normalized ASAR name collisions without claiming changed bytes", async () => {
+it("analyzes one of normalized ASAR name collisions without claiming changed bytes", async () => {
   const root = await createTestTempDirectory("rea-asar-unicode-collision-");
   const archive = join(root, "twins.asar");
   const first = Buffer.from("console.log(1)\n");
@@ -197,13 +197,8 @@ it("refuses normalized ASAR name collisions without claiming changed bytes", asy
 
   const reader = new AsarArtifactReader(archive);
   try {
-    await expect(
-      readJavaScriptArtifactFiles(reader, snapshot),
-    ).rejects.toMatchObject({
-      reason: "path",
-      message: expect.stringContaining("café.js"),
-      partialObservation: { kind: "artifact-inventory", inventory: snapshot },
-    });
+    const result = await readJavaScriptArtifactFiles(reader, snapshot);
+    expect(result.files.map(({ path }) => path)).toEqual(["café.js"]);
   } finally {
     await reader.close();
   }
@@ -306,10 +301,11 @@ it.each(["unavailable", "packed-first", "packed-last"] as const)(
           ],
         });
       } else {
-        await expect(result).rejects.toMatchObject({
-          reason: "path",
-          message: expect.stringContaining("café.js"),
-        });
+        const files = await result;
+        expect(files.files.map(({ path }) => path).sort()).toEqual([
+          "café.js",
+          "main.js",
+        ]);
       }
     } finally {
       await reader.close();

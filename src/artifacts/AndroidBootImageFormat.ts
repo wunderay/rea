@@ -1123,10 +1123,8 @@ const readAvbFooter = (input: AvbFooterInput): AvbFooterFacts => {
     avbOverlapError(
       `AVB original image size ${originalImageSize} overlaps the footer`,
     );
-  // vbmeta is appended after the original image, including any padding
-  // within that image. Existing component checks name specific collisions.
-  if (vbmetaSize > 0 && vbmetaOffset < originalImageSize)
-    avbOverlapError("AVB vbmeta overlaps the original boot image");
+  // vbmeta normally follows the original image; one that starts inside it is
+  // still read. Existing component checks name specific collisions.
   if (originalImageSize < input.dataEnd)
     formatError(
       `AVB original image size ${originalImageSize} ends before boot image components at ${input.dataEnd}`,

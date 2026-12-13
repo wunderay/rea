@@ -364,13 +364,13 @@ export const parseBflt = (
   let tableRead = false;
   const relocEnd = relocStart + relocCount * RELOCATION_BYTES;
   if (image !== null && relocCount > 0) {
-    // The producer places the relocation table after the initialized data.
-    if (relocStart < Math.max(BFLT_HEADER_SIZE, dataStart, dataEnd)) {
+    // The producer places the relocation table after the initialized data;
+    // a table that starts earlier is still listed, with a limitation.
+    if (relocStart < Math.max(BFLT_HEADER_SIZE, dataStart, dataEnd))
       limitations.push(
-        `The relocation table starts before the end of the data segment at ${hex(relocStart)}; relocations are not listed.`,
+        `The relocation table starts before the end of the data segment at ${hex(relocStart)}; its entries may overlap image bytes.`,
       );
-      complete = false;
-    } else if (relocEnd > image.length) {
+    if (relocEnd > image.length) {
       limitations.push(
         `The relocation table [${hex(relocStart)}, ${hex(relocEnd)}) runs past the ${String(image.length)}-byte ${compressedFrom === undefined ? "file" : "inflated image"}; relocations are not listed.`,
       );

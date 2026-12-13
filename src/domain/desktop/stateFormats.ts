@@ -44,6 +44,9 @@ export const XML_POLICY = {
   doctype: "external",
   lineEndings: "normalize",
   nameSupported: expatXmlName,
+  // The exported Python evaluator reads state XML with namespace-aware expat,
+  // so both evaluators refuse the same namespace errors.
+  namespaces: "strict",
 } as const;
 
 /** Decode UTF-8 and BOM-marked UTF-16, or return undefined for binary content. */

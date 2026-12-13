@@ -74,16 +74,6 @@ cliTest.for([
     diagnostic: "Duplicate field number 1",
     variants: ["forward", "reverse", "nested", "oneof"],
   },
-  {
-    problem: "duplicate field names",
-    diagnostic: "Duplicate field name",
-    variants: ["name-forward", "name-reverse", "nested-name"],
-  },
-  {
-    problem: "invalid field numbers",
-    diagnostic: "Invalid field number",
-    variants: Object.keys(invalidFieldNumbers),
-  },
 ])(
   "refuses $problem through CLI/MCP while retaining source Evidence",
   async ({ diagnostic, variants }, { cli }) => {
@@ -188,6 +178,45 @@ cliTest.for([
       ).toBe(0);
       expect(await readFile(capture, "utf8")).toBe(text);
     }
+  },
+);
+
+cliTest.for([
+  ...["name-forward", "name-reverse", "nested-name"],
+  ...Object.keys(invalidFieldNumbers),
+])(
+  "decodes with a descriptor whose field identity is unusual (%s)",
+  async (variant, { cli }) => {
+    const root = await createTestTempDirectory("rea-protobuf-field-lenient-");
+    const capture = join(root, `${variant}.har`);
+    await writeFile(capture, protobufHar(body, "application/x-protobuf"));
+    const definition = descriptorDefinition();
+    const message = definition.file[0]!.messageType[0]!;
+    if (variant in invalidFieldNumbers) {
+      message.field[1]!.number = invalidFieldNumbers[variant]!;
+    } else if (variant === "nested-name") {
+      message.nestedType[0]!.field.push(
+        create(FieldDescriptorProtoSchema, {
+          name: "value",
+          number: 2,
+          type: 5,
+          label: 1,
+        }),
+      );
+    } else {
+      message.field[1]!.name = message.field[0]!.name;
+      if (variant === "name-reverse") message.field.reverse();
+    }
+    const descriptor = join(root, `${variant}.pb`);
+    await writeFile(descriptor, toBinary(FileDescriptorSetSchema, definition));
+    const output = await cli.run({
+      arguments: protobufHarRecordCliArguments(
+        capture,
+        descriptor,
+        "capture.Message",
+      ),
+    });
+    expect(output.exitCode, output.stdout + output.stderr).toBe(0);
   },
 );
 

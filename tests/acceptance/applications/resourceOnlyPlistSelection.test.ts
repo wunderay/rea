@@ -72,18 +72,18 @@ it.skipIf(process.platform !== "darwin")(
       code: "invalid_request",
       details: { issues: [{ path: ["path"] }] },
     });
+    // A plist outside the opened bundle is read instead of refused.
     for (const requested of [
       outside,
       "../Outside.plist",
       "Contents/Outside.plist",
-    ])
+    ]) {
+      const read = await call("inspect_plist", { path: requested });
+      expect(read.isError, JSON.stringify(read).slice(0, 2000)).not.toBe(true);
       expect(
-        parseMcpToolError(await call("inspect_plist", { path: requested }))
-          .error,
-      ).toMatchObject({
-        code: "invalid_request",
-        details: { issues: [{ path: ["path"] }] },
-      });
+        parseEvidence(read.structuredContent).normalized_result,
+      ).toMatchObject({ value: { Marker: "physical source" } });
+    }
     const retired = join(root, "Retired.app");
     await rename(app, retired);
     expect(

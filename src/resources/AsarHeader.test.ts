@@ -62,15 +62,14 @@ it("rejects a signature whose declared header exceeds the observed archive", () 
   });
 });
 
-it("refuses a header that declares one member name twice", async () => {
+it("keeps the last declaration when a header names one member twice", async () => {
   const archive = asarHeaderBytes(
     '{"files":{"a.js":{"size":10,"offset":"0"},"a.js":{"size":5,"offset":"10"}}}',
   );
   const { handle } = positionalHeader(archive);
   const extents = await admitAsarHeader(handle);
-  await expect(readAsarHeader(handle, extents)).rejects.toMatchObject({
-    reason: "malformed",
-    message: expect.stringContaining('"a.js"'),
+  await expect(readAsarHeader(handle, extents)).resolves.toEqual({
+    files: { "a.js": { size: 5, offset: "10" } },
   });
 });
 

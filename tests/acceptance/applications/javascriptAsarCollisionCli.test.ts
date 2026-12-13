@@ -8,7 +8,7 @@ import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { cliTest } from "../../support/cli/cliFixture.js";
 
 cliTest(
-  "reports normalized ASAR collisions as path failures",
+  "analyzes the first of normalized ASAR collisions instead of refusing",
   async ({ cli }) => {
     const root = await createTestTempDirectory("rea-asar-collision-cli-");
     const path = join(root, "twins.asar");
@@ -42,10 +42,11 @@ cliTest(
     const result = await cli.run({
       arguments: ["analyze-javascript-application", path, "--json"],
     });
-    expect(result.exitCode).toBe(1);
+    expect(result.exitCode, result.stdout.slice(0, 2000)).toBe(0);
     expect(result.json).toMatchObject({
-      code: "artifact_operation_failed",
-      details: { reason: "path", detail: expect.stringContaining("café.js") },
+      normalized_result: {
+        statistics: { parsed_javascript_files: 1 },
+      },
     });
     expect(result.stdout).not.toContain("changed after inventory");
   },

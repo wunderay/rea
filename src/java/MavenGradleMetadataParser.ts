@@ -102,13 +102,11 @@ const mavenText = (element: Element): string | null => {
     child !== null;
     child = child.nextSibling
   ) {
-    if (isXmlElement(child))
-      throw malformedMetadata(
-        `Maven POM <${element.tagName}> must contain text without nested elements.`,
-      );
-    // Text (3) and CDATA section (4) nodes both carry character data.
+    // Text (3) and CDATA section (4) nodes both carry character data; a
+    // nested element contributes its own text, concatenated in order.
     if (child.nodeType === 3 || child.nodeType === 4)
       parts.push(child.nodeValue ?? "");
+    else if (isXmlElement(child)) parts.push(child.textContent ?? "");
   }
   // Maven's model reader applies Java String.trim() to scalar declarations,
   // including property values. Non-ASCII edge characters remain part of them.

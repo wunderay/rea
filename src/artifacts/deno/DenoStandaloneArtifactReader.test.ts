@@ -876,17 +876,6 @@ it.each([
     true,
   ],
   [
-    "a reserved direct section count sits beside a confirmed program note",
-    () => withElf64DirectSectionCount(denoElf(), 0xff00),
-    true,
-    /reserved direct section count/iu,
-  ],
-  [
-    "only a section under a reserved direct count holds the name",
-    () => withElf64DirectSectionCount(gnuElf("section", suiNote()), 0xff00),
-    false,
-  ],
-  [
     "a confirmed section note sits beyond an unreadable program table",
     () =>
       patched(gnuElf("both", suiNote()), (image) =>
@@ -909,6 +898,25 @@ it.each([
         },
       });
     else expect(result).toEqual({ status: "absent" });
+  },
+);
+
+it.each([
+  [
+    "a confirmed program note",
+    () => withElf64DirectSectionCount(denoElf(), 0xff00),
+  ],
+  [
+    "a section note",
+    () => withElf64DirectSectionCount(gnuElf("section", suiNote()), 0xff00),
+  ],
+] as const)(
+  "keeps reading %s beside a reserved direct section count",
+  async (_, image) => {
+    await expect(probeElf(image())).resolves.toMatchObject({
+      status: "present",
+      location: { carrier: "elf", embedding: "elf-note" },
+    });
   },
 );
 

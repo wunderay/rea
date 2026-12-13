@@ -86,7 +86,9 @@ const tableStructureFailure = (
       : elfSectionHeaderWidth(header.elfClass);
   const label = `${kind} header table`;
   if (table.width < minimumWidth) return `invalid ELF ${label} entry width`;
-  if (table.offset < BigInt(wide ? 64 : 52))
+  // Only the class-minimum fixed header is reserved; a larger declared
+  // e_ehsize is ignored, as the kernel does.
+  if (table.offset < BigInt(header.elfClass === 64 ? 64 : 52))
     return `ELF ${label} overlaps the fixed header`;
   return undefined;
 };
@@ -166,8 +168,7 @@ export const validateElfSectionTableFields = (tables: {
     readonly namesIndex: number;
   };
 }): Result<null, string> => {
-  if (tables.sections.count >= SHN_LORESERVE)
-    return err("ELF e_shnum uses a reserved direct section count");
+  // A direct e_shnum at or above SHN_LORESERVE is read as a plain count.
   if (
     tables.sections.offset === 0n &&
     (tables.sections.count !== 0 ||

@@ -767,12 +767,13 @@ it("still fails closed on carved recordless non-ET_EXEC and fatal ELF framing er
     "ELF section header table overlaps the fixed header",
   );
 
-  // Fatal framing: reserved direct section count e_shnum >= 0xff00.
+  // A reserved direct section count (e_shnum >= 0xff00) is read again, and the
+  // MIPS profile then refuses the table numbering it does not support.
   const reserved = legacyFixture(true);
   reserved.writeUInt16LE(0xff00, 48);
   await refuseFixture(
     reserved,
-    "ELF e_shnum uses a reserved direct section count",
+    "extended or reserved MIPS ELF table numbering is unsupported",
   );
 
   // Fatal framing: e_shstrndx >= e_shnum.

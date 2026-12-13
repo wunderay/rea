@@ -14,7 +14,7 @@ export const managedTargetInputSchema = z.strictObject({
   ...managedInspectionBudgetShape,
   path: absoluteLocalPathStringSchema
     .describe(
-      "Explicit absolute managed PE/CLI path; omit to read the open target when it is a managed PE",
+      "Explicit absolute managed PE/CLI path; omit to read the open target when it is a managed PE, else the previously selected managed path",
     )
     .optional(),
 });

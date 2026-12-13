@@ -292,7 +292,7 @@ describe("ELF compressed section declaration admission", () => {
     [32, false, 3n],
     [64, true, 0x8000_0000_0000_0001n],
   ] as const)(
-    "rejects a non-power-of-two alignment in an ELF%s header before inflation",
+    "inflates a section-name table despite a non-power-of-two alignment in an ELF%s header",
     (bits, little, alignment) => {
       const bytes = Buffer.concat([
         chdr(bits, little, 1, plain.length, alignment),
@@ -300,28 +300,18 @@ describe("ELF compressed section declaration admission", () => {
       ]);
       expect(
         decodeElfSectionNameTable(bytes, 0x800n, bits, little, 1024),
-      ).toMatchObject({
-        state: "malformed",
-        message:
-          "ELF compressed section-name table has an invalid decoded alignment",
-        inflatedBytes: 0,
-      });
+      ).toMatchObject({ state: "available", bytes: plain });
     },
   );
 
   it.each([Buffer.from([0]), deflateSync("another stream")])(
-    "rejects bytes beyond the single zlib stream in a section-name table",
+    "keeps the first zlib stream when bytes follow it in a section-name table",
     (suffix) => {
       const payload = Buffer.concat([deflateSync(plain), suffix]);
       const bytes = Buffer.concat([chdr(64, true, 1, plain.length), payload]);
       expect(
         decodeElfSectionNameTable(bytes, 0x800n, 64, true, 1024),
-      ).toMatchObject({
-        state: "malformed",
-        message:
-          "ELF compressed section-name table has bytes after its zlib stream",
-        inflatedBytes: payload.length,
-      });
+      ).toMatchObject({ state: "available", bytes: plain });
     },
   );
 });

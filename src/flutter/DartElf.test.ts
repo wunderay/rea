@@ -75,11 +75,14 @@ describe("readElfSymbol", () => {
     },
   );
 
-  it("refuses to read snapshot symbols through a reserved direct section count", async () => {
+  it("reads snapshot symbols through a reserved direct section count", async () => {
     const image = withElf64DirectSectionCount(imageWithSections(), 0xff00);
-    expect(await readElfSymbols(image, ["_kDartIsolateSnapshotData"])).toEqual(
-      failedSymbolRead("ELF e_shnum uses a reserved direct section count"),
-    );
+    expect(
+      await readElfSymbols(image, ["_kDartIsolateSnapshotData"]),
+    ).toMatchObject({
+      symbols: [{ name: "_kDartIsolateSnapshotData" }],
+      failures: [],
+    });
   });
 
   it("refuses a non-ELF image instead of guessing", async () => {

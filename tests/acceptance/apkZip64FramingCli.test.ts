@@ -132,12 +132,6 @@ cliTest(
         diagnosticOffset: locatorOffset + 4,
         detail: "Zip64 EOCD disk is outside the declared disk count",
       },
-      {
-        at: recordOffset + 24,
-        value: 0,
-        diagnosticOffset: recordOffset + 24,
-        detail: "single-disk Zip64 entry counts disagree",
-      },
     ];
     for (const scenario of cases) {
       const bytes = Uint8Array.from(fixture.bytes);
@@ -233,12 +227,18 @@ cliTest(
     ]) {
       const bytes = Uint8Array.from(fixture.bytes);
       new DataView(bytes.buffer).setUint16(at, 1, true);
-      await expectRefusal(cli, path, bytes, {
-        code: "unsupported_target",
-        category: "unsupported_target",
-        message: expect.stringContaining("selected single disk"),
-        details: { path },
-      });
+      // Disagreeing single-disk declarations are read from the Zip64 record.
+      await expectUnsignedArchive(cli, path, bytes);
+    }
+    {
+      const bytes = Uint8Array.from(fixture.bytes);
+      new DataView(bytes.buffer).setBigUint64(
+        fixture.recordOffset + 24,
+        0n,
+        true,
+      );
+      // Disagreeing single-disk entry counts are read from the total count.
+      await expectUnsignedArchive(cli, path, bytes);
     }
     const split = Uint8Array.from(fixture.bytes);
     const view = new DataView(split.buffer);

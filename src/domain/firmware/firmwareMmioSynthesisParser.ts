@@ -144,13 +144,18 @@ export interface ParseFirmwareMmioSynthesisOptions {
   readonly svdSkipped: readonly string[];
 }
 
-const AMBIGUOUS_CANDIDATE_DISPLAY_COUNT = 8;
+/**
+ * Competing peripherals named once full candidate lists would pass half of the
+ * representation budget; until then every candidate is named.
+ */
+const AMBIGUOUS_CANDIDATE_FALLBACK_DISPLAY_COUNT = 8;
 
 const ambiguousSvdAnomaly = (
   address: string,
   candidates: readonly string[],
+  displayCount: number,
 ): string => {
-  const shown = boundedList(candidates, AMBIGUOUS_CANDIDATE_DISPLAY_COUNT);
+  const shown = boundedList(candidates, displayCount);
   const more = shown.omitted > 0 ? `, and ${String(shown.omitted)} more` : "";
   return `Synthesized address ${address} matches ${String(candidates.length)} CMSIS-SVD peripherals (${shown.items.join(", ")}${more}); peripheral_name and register_name remain null.`;
 };
@@ -318,10 +323,22 @@ export const parseFirmwareMmioSynthesis = (
         if (svdHit !== null && svdHit.ambiguous) {
           if (!recordedAmbiguousSvd.has(cand.synthesizedAddress)) {
             recordedAmbiguousSvd.add(cand.synthesizedAddress);
-            const message = ambiguousSvdAnomaly(
+            const complete = ambiguousSvdAnomaly(
               synthHex,
               svdHit.candidatePeripherals,
+              Number.POSITIVE_INFINITY,
             );
+            // Full candidate lists may spend only the first half of the
+            // budget, which leaves room for the accesses still to come.
+            const message =
+              representationBytes + Buffer.byteLength(complete, "utf8") + 8 <=
+              maxRepresentationBytes / 2
+                ? complete
+                : ambiguousSvdAnomaly(
+                    synthHex,
+                    svdHit.candidatePeripherals,
+                    AMBIGUOUS_CANDIDATE_FALLBACK_DISPLAY_COUNT,
+                  );
             chargeRepresentation(Buffer.byteLength(message, "utf8") + 8);
             anomalies.push(message);
           }
