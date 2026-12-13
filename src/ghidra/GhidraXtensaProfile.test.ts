@@ -46,8 +46,8 @@ const target = (
   xtensa,
 });
 
-const ADMITTED =
-  "REA opens an Xtensa ELF in Ghidra only when its .xtensa.info section declares PC-relative literals (USE_ABSOLUTE_LITERALS=0) and the windowed (ABI=0) or call0 (ABI=1) ABI. No setting changes this check.";
+const OPENED_ANYWAY =
+  "REA opens the image anyway, and Ghidra decodes every L32R literal as PC-relative under the windowed or call0 ABI. Results are verified only for images whose .xtensa.info declares PC-relative literals (USE_ABSOLUTE_LITERALS=0) and the windowed (ABI=0) or call0 (ABI=1) ABI; check literal values and calls against the disassembly.";
 const CALL0 = { abi: { status: "declared", abi: "call0" } } as const;
 const DUPLICATE_LITERALS =
   "The Xtensa_Info note declares USE_ABSOLUTE_LITERALS more than once.";
@@ -79,7 +79,7 @@ describe("Ghidra Xtensa .xtensa.info admission", () => {
   });
 
   // Each case changes one declaration of an admitted target. The second column
-  // is what the refusal must name: the offending value or the reader's reason.
+  // is what the warning must name: the offending value or the reader's reason.
   it.each([
     [
       { literals: { status: "declared", literals: "absolute" } },
@@ -103,40 +103,34 @@ describe("Ghidra Xtensa .xtensa.info admission", () => {
       "A note is truncated.",
     ],
   ] satisfies [Partial<XtensaElfMetadata>, string][])(
-    "refuses an Xtensa declaration Ghidra would misread %j",
+    "opens an Xtensa declaration Ghidra may misread with a warning %j",
     async (change, named) => {
       const provider = ghidra();
       const value = target(change);
-      const support = provider.inspectTargetSupport(value);
-      expect(support).toMatchObject({
-        status: "unsupported",
-        code: "architecture_unsupported",
-        reason: expect.stringContaining(named),
+      expect(provider.inspectTargetSupport(value)).toMatchObject({
+        status: "supported",
       });
-      expect(support.reason?.endsWith(ADMITTED)).toBe(true);
-      const resolved = await provider.resolveAnalysisProfile(value);
-      expect(resolved.ok).toBe(false);
-      if (!resolved.ok)
-        expect(projectAnalysisError(resolved.error)).toMatchObject({
-          code: "unsupported_target",
-          details: {
-            operation: "resolve_analysis_profile",
-            failure_kind: "unsupported",
-            reason: support.reason,
-          },
-        });
+      const warnings = ghidraXtensaLimitations(value);
+      expect(warnings).toContainEqual(expect.stringContaining(named));
+      expect(
+        warnings.every(
+          (warning) =>
+            warning.endsWith(OPENED_ANYWAY) || warning.startsWith("Call0 ABI"),
+        ),
+      ).toBe(true);
+      expect((await provider.resolveAnalysisProfile(value)).ok).toBe(true);
     },
   );
 
-  it("names the literal declaration first when both are unsupported", () => {
-    const support = ghidra().inspectTargetSupport(
+  it("warns about both declarations when both are unsupported", () => {
+    const warnings = ghidraXtensaLimitations(
       target({
         abi: { status: "unrecognized", value: "2" },
         literals: { status: "declared", literals: "absolute" },
       }),
     );
-    expect(support.reason).toContain("USE_ABSOLUTE_LITERALS=1");
-    expect(support.reason).not.toContain("ABI=2");
+    expect(warnings[0]).toContain("USE_ABSOLUTE_LITERALS=1");
+    expect(warnings[1]).toContain("ABI=2");
   });
 
   it.each([
@@ -146,16 +140,15 @@ describe("Ghidra Xtensa .xtensa.info admission", () => {
       { ...HEADER, literals: { status: "declared", literals: "pc-relative" } },
     ],
   ] satisfies [string, XtensaElfMetadata][])(
-    "refuses a target whose %s declaration was never inspected",
+    "opens a target whose %s declaration was never inspected with a warning",
     (declaration, metadata) => {
-      expect(ghidra().inspectTargetSupport(target({}, metadata))).toMatchObject(
-        {
-          status: "unsupported",
-          code: "architecture_unsupported",
-          reason: expect.stringContaining(
-            `did not inspect this Xtensa ELF's .xtensa.info declarations, so its ${declaration === "ABI" ? "ABI" : "literal addressing"} is unknown`,
-          ),
-        },
+      expect(ghidra().inspectTargetSupport(target({}, metadata)).status).toBe(
+        "supported",
+      );
+      expect(ghidraXtensaLimitations(target({}, metadata))).toContainEqual(
+        expect.stringContaining(
+          `did not inspect this Xtensa ELF's .xtensa.info declarations, so its ${declaration === "ABI" ? "ABI" : "literal addressing"} is unknown`,
+        ),
       );
     },
   );

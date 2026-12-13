@@ -5,10 +5,7 @@ import { AnalysisCancelledError } from "../../../src/domain/analysisErrorCore.js
 import type { XtensaAbiDeclaration } from "../../../src/domain/binaryTargetTypes.js";
 import type { ElfDeclarationRead } from "../../../src/domain/elfDeclaredRanges.js";
 import { readXtensaElfDeclarations } from "../../../src/domain/xtensaElfDeclarations.js";
-import {
-  ghidraXtensaLimitations,
-  ghidraXtensaUnsupportedReason,
-} from "../../../src/ghidra/GhidraXtensaProfile.js";
+import { ghidraXtensaLimitations } from "../../../src/ghidra/GhidraXtensaProfile.js";
 import {
   elfNote,
   elfNoteFixture,
@@ -128,15 +125,25 @@ const movedTables = (base: Buffer): Buffer => {
   return bytes;
 };
 
+/** The declaration warnings Ghidra opens an Xtensa image with, or null. */
+const declarationWarning = (
+  target: Parameters<typeof ghidraXtensaLimitations>[0],
+): string | null => {
+  const warnings = ghidraXtensaLimitations(target).filter(
+    (warning) => !warning.startsWith("Call0 ABI"),
+  );
+  return warnings.length === 0 ? null : warnings.join("\n");
+};
+
 /**
- * The lane refuses an unreadable declaration with the reader's own diagnostic;
+ * The lane warns about an unreadable declaration with the reader's own diagnostic;
  * the lane's surrounding wording is not part of the contract.
  */
-const expectRefusalWithReaderReason = (target: XtensaTarget): void => {
+const expectWarningWithReaderReason = (target: XtensaTarget): void => {
   const { abi } = target.xtensa;
   if (abi?.status !== "unavailable")
     throw new Error("Expected an unreadable ABI declaration");
-  expect(ghidraXtensaUnsupportedReason(target)).toContain(abi.reason);
+  expect(declarationWarning(target)).toContain(abi.reason);
 };
 
 const resolvedAbi = async (bytes: Buffer): Promise<XtensaAbiDeclaration> => {
@@ -160,25 +167,23 @@ describe("Xtensa ELF target resolution", () => {
         literals: { status: "declared", literals: "pc-relative" },
       },
     });
-    expect(ghidraXtensaUnsupportedReason(target)).toBeNull();
+    expect(declarationWarning(target)).toBeNull();
   });
 
-  it("records absolute literals and refuses the PC-relative Ghidra lane", async () => {
+  it("records absolute literals and warns that Ghidra reads them as PC-relative", async () => {
     const target = await resolveFixture(xtensaElf({ literals: "1" }));
     expect(target.xtensa).toMatchObject({
       abi: { status: "declared", abi: "windowed" },
       literals: { status: "declared", literals: "absolute" },
     });
-    expect(ghidraXtensaUnsupportedReason(target)).toContain(
-      "USE_ABSOLUTE_LITERALS=1",
-    );
+    expect(declarationWarning(target)).toContain("USE_ABSOLUTE_LITERALS=1");
   });
 
   it("records call0 and admits it with the call0 limitation", async () => {
     const target = await resolveFixture(xtensaElf({ abi: "1" }));
     expect(target.xtensa.abi).toEqual({ status: "declared", abi: "call0" });
     // The fixture differs from the admitted windowed one only in its ABI.
-    expect(ghidraXtensaUnsupportedReason(target)).toBeNull();
+    expect(declarationWarning(target)).toBeNull();
     expect(ghidraXtensaLimitations(target)).toEqual([
       expect.stringMatching(/^Call0 ABI \(ABI=1 in \.xtensa\.info\):/u),
     ]);
@@ -191,7 +196,7 @@ describe("Xtensa ELF target resolution", () => {
       abi: { status: "declared", abi: "windowed" },
       literals: { status: "declared", literals: "pc-relative" },
     });
-    expect(ghidraXtensaUnsupportedReason(target)).toBeNull();
+    expect(declarationWarning(target)).toBeNull();
   });
 
   it("keeps an undefined ABI value as written", async () => {
@@ -303,7 +308,7 @@ describe("Xtensa .xtensa.info inspection without a declaration", () => {
       expect(target.xtensa.literals).toEqual(target.xtensa.abi);
       // Only REA's own fixed bound attaches limit facts.
       expect(target.xtensa.abi).not.toHaveProperty("limit");
-      expectRefusalWithReaderReason(target);
+      expectWarningWithReaderReason(target);
     },
   );
 
@@ -330,7 +335,7 @@ describe("Xtensa .xtensa.info inspection without a declaration", () => {
     expect(target.xtensa.abi).toMatchObject({
       reason: expect.stringContaining("no runtime override"),
     });
-    expectRefusalWithReaderReason(target);
+    expectWarningWithReaderReason(target);
   });
 
   it("reports the fixed .xtensa.info bound as structured limit facts", async () => {
@@ -348,7 +353,7 @@ describe("Xtensa .xtensa.info inspection without a declaration", () => {
       },
     });
     expect(target.xtensa.literals).toEqual(target.xtensa.abi);
-    expectRefusalWithReaderReason(target);
+    expectWarningWithReaderReason(target);
   });
 
   it("propagates cancellation during .xtensa.info inspection instead of reporting unknown declarations", async () => {

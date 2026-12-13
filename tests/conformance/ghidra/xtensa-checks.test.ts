@@ -3,10 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseBinaryTarget } from "../../../src/application/BinaryTargetResolver.js";
-import {
-  ghidraXtensaLimitations,
-  ghidraXtensaUnsupportedReason,
-} from "../../../src/ghidra/GhidraXtensaProfile.js";
+import { ghidraXtensaLimitations } from "../../../src/ghidra/GhidraXtensaProfile.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import {
   assertXtensaCFixturePseudocode,
@@ -175,7 +172,6 @@ describe("Xtensa lane oracle and assertions", () => {
         literals: { status: "declared", literals: "pc-relative" },
       },
     });
-    expect(ghidraXtensaUnsupportedReason(target.value)).toBeNull();
     expect(ghidraXtensaLimitations(target.value)).toEqual([]);
     const parseMutated = async (
       name: string,
@@ -186,10 +182,10 @@ describe("Xtensa lane oracle and assertions", () => {
       return admittedTarget(path);
     };
     const call0 = await parseMutated("call0", { abi: "1" });
-    expect(ghidraXtensaUnsupportedReason(call0)).toBeNull();
     expect(ghidraXtensaLimitations(call0)).toEqual([
       expect.stringMatching(/^Call0 ABI \(ABI=1 in \.xtensa\.info\):/u),
     ]);
+    // Undeclared or unverified literal and ABI forms open with a warning.
     for (const [index, [change, reason]] of (
       [
         [{ literals: "1" }, "USE_ABSOLUTE_LITERALS=1"],
@@ -199,10 +195,8 @@ describe("Xtensa lane oracle and assertions", () => {
       ] as const
     ).entries())
       expect(
-        ghidraXtensaUnsupportedReason(
-          await parseMutated(`refused-${index}`, change),
-        ),
-      ).toContain(reason);
+        ghidraXtensaLimitations(await parseMutated(`warned-${index}`, change)),
+      ).toContainEqual(expect.stringContaining(reason));
   });
 });
 

@@ -277,22 +277,25 @@ const witnessLabel = (witness: ElfSectionWitness): string =>
   ].join(", ")})`;
 
 /**
- * Every lane needs the section table: a section that shares an executable
- * section's addresses decides where Ghidra 12.2 loads that code.
+ * A section that shares an executable section's addresses decides where
+ * Ghidra 12.2 loads that code. Images this lane cannot prepare still open with
+ * Ghidra's own ELF placement, which may put one section in an overlay space.
  */
-const ghidraRiscvSectionOverlapRefusal = (
+const ghidraRiscvSectionOverlapLimitation = (
   overlap: ElfSectionOverlap | undefined,
   loadModel: GhidraRiscvLoadModel,
 ): string | null => {
+  const fallback =
+    "REA opens the image with Ghidra's default ELF placement, so code in an overlapping section may appear in an overlay address space and references into it may be missing.";
   if (overlap === undefined)
-    return "This RISC-V lane requires the image's section table, which was not inspected; overlapping sections decide where Ghidra loads code.";
+    return `REA did not inspect this RISC-V image's section table, so overlapping sections that decide where Ghidra loads code are unknown. ${fallback}`;
   if (overlap.status === "unavailable")
-    return `This RISC-V lane requires a readable section table: ${overlap.reason}.`;
+    return `REA could not read this RISC-V image's section table (${overlap.reason}), so overlapping sections are unknown. ${fallback}`;
   if (overlap.status === "code-reservation" && loadModel === "pie")
-    return `Section ${sectionLabel(overlap.reservation)} reserves the addresses of executable section ${sectionLabel(overlap.code)}; this lane verifies that preparation for fixed-address ET_EXEC images only, so a position-independent executable (PIE) with it needs separate load verification.`;
+    return `Section ${sectionLabel(overlap.reservation)} reserves the addresses of executable section ${sectionLabel(overlap.code)}; REA prepares that layout for fixed-address ET_EXEC images only, not position-independent executables (PIE). ${fallback}`;
   if (overlap.status !== "unsupported") return null;
   const [first, second] = overlap.witnesses;
-  return `Sections ${witnessLabel(first)} and ${witnessLabel(second)} share addresses, so Ghidra 12.2's ELF loader would put one of them in an overlay address space. This lane prepares only one NOBITS section that starts at an executable PROGBITS section's address and covers it, with no other section overlapping either; see docs/providers/ghidra-riscv.md.`;
+  return `Sections ${witnessLabel(first)} and ${witnessLabel(second)} share addresses, and REA prepares only one NOBITS section that starts at an executable PROGBITS section's address and covers it; see docs/providers/ghidra-riscv.md. ${fallback}`;
 };
 
 /**
@@ -339,9 +342,7 @@ export const ghidraRiscvUnsupportedReason = (
     lane.callingConvention === undefined
       ? null
       : ghidraRiscvIsaRefusal(metadata.isa, lane);
-  return (
-    isa ?? ghidraRiscvSectionOverlapRefusal(metadata.sectionOverlap, loadModel)
-  );
+  return isa;
 };
 
 /** The memory-map preparation an admitted target's sections need, if any. */
@@ -355,7 +356,8 @@ export const ghidraRiscvLoadPreparation = (
   )
     return undefined;
   const overlap = target.riscv.sectionOverlap;
-  return overlap?.status === "code-reservation"
+  // PIE layouts with a code reservation keep Ghidra's default placement.
+  return overlap?.status === "code-reservation" && target.riscv.type !== ET_DYN
     ? {
         policy: GHIDRA_RISCV_LOAD_PREPARATION,
         code: overlap.code,
@@ -476,7 +478,15 @@ export const ghidraRiscvLimitations = (
   const convention = ghidraRiscvCallingConvention(target);
   const floatAbi = riscvFloatAbi(target.riscv.flags);
   const isa = target.riscv.isa;
+  const overlap =
+    ghidraRiscvUnsupportedReason(target) === null
+      ? ghidraRiscvSectionOverlapLimitation(
+          target.riscv.sectionOverlap,
+          target.riscv.type === ET_DYN ? "pie" : "exec",
+        )
+      : null;
   return [
+    ...(overlap === null ? [] : [overlap]),
     `RISC-V ELF: REA pins Ghidra's generic \`RISCV:LE:${target.riscv.elfClass}:default\` language with the \`gcc\` compiler specification instead of accepting the loader's header-based choice, which selects \`RISCV:LE:32:AndeStar_v5\` for ordinary RV32 images on Ghidra 12.1.4.`,
     convention === undefined
       ? "The pinned generic language models the double-float ABI declared by `e_flags`; the declaration is recorded as an ELF fact and is not evidence of the original compiler or of verified instruction semantics."

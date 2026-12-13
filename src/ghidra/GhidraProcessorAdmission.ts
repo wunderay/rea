@@ -7,7 +7,6 @@ import {
   isGhidraPspTarget,
 } from "./GhidraPspProfile.js";
 import { ghidraRiscvUnsupportedReason } from "./GhidraRiscvProfile.js";
-import { ghidraXtensaUnsupportedReason } from "./GhidraXtensaProfile.js";
 
 /**
  * Why Ghidra refuses the target's processor declarations, or null. Each
@@ -26,8 +25,7 @@ export const ghidraProcessorUnsupportedReason = (
       return ghidraPowerPcUnsupportedReason(target);
     case "riscv":
       return ghidraRiscvUnsupportedReason(target);
-    case "xtensa":
-      return ghidraXtensaUnsupportedReason(target);
+    // Xtensa images open with warnings for declarations Ghidra cannot honor.
     case "mips":
       // PSP has its own verified interpretation; generic MIPS rules remain unchanged.
       return target.format === "elf" && isGhidraPspTarget(target)

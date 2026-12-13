@@ -58,9 +58,9 @@ guessing a compatible profile:
 | `EF_RISCV_TSO`                                                                        | refused; the total-store-order memory model is unverified here                                                                  |
 | Reserved or newer `e_flags` bits                                                      | refused with the offending bits named                                                                                           |
 | One NOBITS section covering an `ET_EXEC` code section from its start                  | admitted if no other section overlaps either; REA prepares the [memory map](#load-layout) before analysis                       |
-| The same reservation in a position-independent executable (PIE)                       | refused; REA verifies that preparation for `ET_EXEC` images only                                                                |
-| Any other section overlap involving executable code                                   | refused; the reason names the two sections that cause the refusal, with their ranges                                            |
-| A section table that cannot be read, or with more than 65,280 allocated sections      | refused with the read failure or the count; REA rejects most malformed tables when it opens the file                            |
+| The same reservation in a position-independent executable (PIE)                       | opened with Ghidra's default ELF placement and a limitation; REA prepares the layout for `ET_EXEC` images only                  |
+| Any other section overlap involving executable code                                   | opened with Ghidra's default ELF placement and a limitation that names the two sections, with their ranges                      |
+| A section table that cannot be read, or with more than 65,280 allocated sections      | opened with Ghidra's default ELF placement and a limitation that names the read failure                                         |
 
 `e_type`, program headers and, for executables, the
 [section overlaps](#load-layout) decide the load model this lane reads. A

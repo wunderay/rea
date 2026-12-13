@@ -1017,7 +1017,7 @@ describe("RISC-V load preparation admission", () => {
     }
   });
 
-  it("refuses a PIE whose sections need the reservation preparation", () => {
+  it("opens a PIE whose sections need the reservation preparation with Ghidra's default placement", () => {
     // The ELF64 double-float lane admits PIE, so its overlap decides.
     const pie = target({
       type: 3,
@@ -1025,14 +1025,15 @@ describe("RISC-V load preparation admission", () => {
       sectionOverlap: espOverlap,
     });
     expect(ghidraRiscvLoadPreparation(pie)).toBeUndefined();
-    expect(ghidraRiscvUnsupportedReason(pie)).toContain(
-      "fixed-address ET_EXEC images only",
+    expect(ghidraRiscvUnsupportedReason(pie)).toBeNull();
+    expect(ghidraRiscvLimitations(pie)).toContainEqual(
+      expect.stringContaining("fixed-address ET_EXEC images only"),
     );
     expect(
-      ghidraRiscvUnsupportedReason(
+      ghidraRiscvLimitations(
         uninspected(target({ type: 3, hasInterpreter: true })),
       ),
-    ).toContain("section table, which was not inspected");
+    ).toContainEqual(expect.stringContaining("did not inspect"));
   });
 
   it("commits ESP-IDF's code reservation to the profile", async () => {
@@ -1084,7 +1085,7 @@ describe("RISC-V load preparation admission", () => {
     [
       "not inspected",
       [uninspected(target()), uninspected(ilp32())],
-      ["section table", "not inspected"],
+      ["section table", "did not inspect"],
     ],
     [
       "unreadable",
@@ -1111,10 +1112,13 @@ describe("RISC-V load preparation admission", () => {
       ],
     ],
   ] as const)(
-    "refuses a section table that is %s in every lane",
+    "opens a section table that is %s in every lane with a warning",
     (_label, values, facts) => {
       for (const value of values) {
-        expect(ghidraRiscvUnsupportedReason(value)).toEqual(stating(...facts));
+        expect(ghidraRiscvUnsupportedReason(value)).toBeNull();
+        expect(ghidraRiscvLimitations(value)).toContainEqual(
+          stating(...facts, "default ELF placement"),
+        );
         expect(ghidraRiscvLoadPreparation(value)).toBeUndefined();
       }
     },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseBinaryTarget } from "../../../src/application/BinaryTargetResolver.js";
 import {
+  ghidraRiscvLimitations,
   ghidraRiscvLoadPreparation,
   ghidraRiscvUnsupportedReason,
 } from "../../../src/ghidra/GhidraRiscvProfile.js";
@@ -171,6 +172,11 @@ const resolve = async (bytes: Buffer) => {
   return {
     overlap: resolved.value.riscv.sectionOverlap,
     refusal: ghidraRiscvUnsupportedReason(resolved.value),
+    // An overlap Ghidra cannot be prepared for opens with this warning.
+    warning:
+      ghidraRiscvLimitations(resolved.value).find((limitation) =>
+        limitation.includes("default ELF placement"),
+      ) ?? null,
     preparation: ghidraRiscvLoadPreparation(resolved.value),
   };
 };
@@ -277,7 +283,7 @@ describe("ELF section overlaps at target resolution", () => {
   });
 });
 
-describe("ELF section overlap refusals", () => {
+describe("ELF section overlap warnings", () => {
   const CODE = "`.flash.text` (executable, 0x42000020, 0x40 bytes)";
   it.each([
     [
@@ -333,15 +339,18 @@ describe("ELF section overlap refusals", () => {
       "`.iram0.text` (executable, 0x42000400, 0x20 bytes) and `.iram_dummy` (NOBITS, 0x42000400, 0x100 bytes)",
     ],
   ] as const)(
-    "refuses %s and names its cause",
+    "opens %s with a warning that names its cause",
     async (_label, sections, named) => {
-      const { overlap, refusal, preparation } = await resolve(elf(sections));
-      expect(overlap?.status).toBe("unsupported");
-      expect(refusal).toContain(`Sections ${named} share addresses`);
-      expect(refusal).toContain(
-        "This lane prepares only one NOBITS section that starts at an executable PROGBITS section's address and covers it",
+      const { overlap, refusal, warning, preparation } = await resolve(
+        elf(sections),
       );
-      expect(refusal).toContain("docs/providers/ghidra-riscv.md");
+      expect(overlap?.status).toBe("unsupported");
+      expect(refusal).toBeNull();
+      expect(warning).toContain(`Sections ${named} share addresses`);
+      expect(warning).toContain(
+        "REA prepares only one NOBITS section that starts at an executable PROGBITS section's address and covers it",
+      );
+      expect(warning).toContain("docs/providers/ghidra-riscv.md");
       expect(preparation).toBeUndefined();
     },
   );
@@ -353,7 +362,7 @@ describe("ELF section tables at the reader's bounds", () => {
       ...code,
       size: 4,
     }));
-    const { overlap, refusal } = await resolve(elf(sections, { names: false }));
+    const { overlap, warning } = await resolve(elf(sections, { names: false }));
     expect(overlap).toEqual({
       status: "unsupported",
       witnesses: [
@@ -375,7 +384,7 @@ describe("ELF section tables at the reader's bounds", () => {
         },
       ],
     });
-    expect(refusal).toContain(
+    expect(warning).toContain(
       "Sections section [2] (executable, 0x42000020, 0x4 bytes) and section [1]",
     );
   });
@@ -395,8 +404,8 @@ describe("ELF section tables at the reader's bounds", () => {
     expect(refusal).toBeNull();
   });
 
-  it("refuses a table with more allocated sections than the overlap check keeps", async () => {
-    const { overlap, refusal } = await resolve(
+  it("warns about a table with more allocated sections than the overlap check keeps", async () => {
+    const { overlap, refusal, warning } = await resolve(
       elf(disjoint(0xff01), { names: false }),
     );
     expect(overlap).toEqual({
@@ -404,8 +413,9 @@ describe("ELF section tables at the reader's bounds", () => {
       reason:
         "the section table declares more than 65280 allocated sections, the most the overlap check keeps",
     });
-    expect(refusal).toContain(
-      "requires a readable section table: the section table declares more than 65280 allocated sections",
+    expect(refusal).toBeNull();
+    expect(warning).toContain(
+      "could not read this RISC-V image's section table (the section table declares more than 65280 allocated sections",
     );
   });
 
