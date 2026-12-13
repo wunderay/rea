@@ -1,10 +1,21 @@
 {
   "schemas": {
     "input compact": "2196a93d91eae1c4",
-    "output compact": "e345f0377ecbe795"
+    "input full": "2196a93d91eae1c4",
+    "output compact": "e345f0377ecbe795",
+    "output full": "a4a761c57c90450d"
   },
   "patterns": {
     "input": ["^(?:[\\x2f\\\\]|[A-Za-z]:[\\x2f\\\\])[^\\x00]*$"],
-    "output": ["^[^\\x00]*$", "^ev_[0-9a-f]{64}$"]
+    "output": [
+      "^(0|[1-9][0-9]{0,19})$",
+      "^0x[0-9A-Fa-f]{1,16}$",
+      "^[0-9a-f]{64}$",
+      "^[^\\x00]*$",
+      "^ev_[0-9a-f]{64}$",
+      "^evtx_archive_[0-9a-f]{64}$",
+      "^evtx_diagnostic_[0-9a-f]{64}$",
+      "^evtx_event_[0-9a-f]{64}$"
+    ]
   }
 }

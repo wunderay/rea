@@ -1,10 +1,29 @@
 {
   "schemas": {
     "input compact": "d6e3dbbefa40beb2",
-    "output compact": "4babf3ed292a48aa"
+    "input full": "d6e3dbbefa40beb2",
+    "output compact": "4babf3ed292a48aa",
+    "output full": "a4717f20c16db0e0"
   },
   "patterns": {
     "input": ["^(?:[\\x2f\\\\]|[A-Za-z]:[\\x2f\\\\])[^\\x00]*$"],
-    "output": ["^[^\\x00]*$", "^ev_[0-9a-f]{64}$"]
+    "output": [
+      "^0x[0-9A-Fa-f]{1,16}$",
+      "^[0-9a-f]{64}$",
+      "^[^\\x00]*$",
+      "^api_contract_[0-9a-f]{64}$",
+      "^api_contract_diagnostic_[0-9a-f]{64}$",
+      "^api_operation_[0-9a-f]{64}$",
+      "^api_operation_key_[0-9a-f]{64}$",
+      "^api_path_reference_[0-9a-f]{64}$",
+      "^ev_[0-9a-f]{64}$",
+      "^graphql_contract_[0-9a-f]{64}$",
+      "^graphql_definition_[0-9a-f]{64}$",
+      "^graphql_diagnostic_[0-9a-f]{64}$",
+      "^graphql_field_[0-9a-f]{64}$",
+      "^graphql_reference_[0-9a-f]{64}$",
+      "^graphql_spread_[0-9a-f]{64}$",
+      "^graphql_type_[0-9a-f]{64}$"
+    ]
   }
 }

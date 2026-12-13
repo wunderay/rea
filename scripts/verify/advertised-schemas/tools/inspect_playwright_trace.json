@@ -1,7 +1,9 @@
 {
   "schemas": {
     "input compact": "5d2db0eb1bed3117",
-    "output compact": "4babf3ed292a48aa"
+    "input full": "5d2db0eb1bed3117",
+    "output compact": "4babf3ed292a48aa",
+    "output full": "d6d56a8f13ee1554"
   },
   "patterns": {
     "input": [
@@ -10,6 +12,16 @@
       "^trace_member_[0-9a-f]{64}$",
       "^trace_stream_[0-9a-f]{64}$"
     ],
-    "output": ["^[^\\x00]*$", "^ev_[0-9a-f]{64}$"]
+    "output": [
+      "^0x[0-9A-Fa-f]{1,16}$",
+      "^[0-9a-f]{64}$",
+      "^[^\\x00]*$",
+      "^ev_[0-9a-f]{64}$",
+      "^playwright_trace_[0-9a-f]{64}$",
+      "^trace_diagnostic_[0-9a-f]{64}$",
+      "^trace_event_[0-9a-f]{64}$",
+      "^trace_member_[0-9a-f]{64}$",
+      "^trace_stream_[0-9a-f]{64}$"
+    ]
   }
 }

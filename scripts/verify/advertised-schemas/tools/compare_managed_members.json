@@ -1,9 +1,21 @@
 {
   "schemas": {
     "input compact": "0310c454b32391ad",
-    "output compact": "4babf3ed292a48aa"
+    "input full": "0310c454b32391ad",
+    "output compact": "4babf3ed292a48aa",
+    "output full": "14f4e8e3e1b9b878"
   },
   "patterns": {
-    "output": ["^[^\\x00]*$", "^ev_[0-9a-f]{64}$"]
+    "output": [
+      "^0x[0-9A-Fa-f]{1,16}$",
+      "^0x[0-9a-f]{8}$",
+      "^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$",
+      "^[0-9a-f]{64}$",
+      "^[^\\x00]*$",
+      "^ev_[0-9a-f]{64}$",
+      "^mmc_[0-9a-f]{64}$",
+      "^mmc_field_[0-9a-f]{64}$",
+      "^mmc_method_[0-9a-f]{64}$"
+    ]
   }
 }

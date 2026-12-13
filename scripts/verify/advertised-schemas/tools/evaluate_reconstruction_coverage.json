@@ -1,7 +1,9 @@
 {
   "schemas": {
     "input compact": "22a1e4a890bea528",
-    "output compact": "6eb93bf85f43f04d"
+    "input full": "22a1e4a890bea528",
+    "output compact": "6eb93bf85f43f04d",
+    "output full": "d6d551e9c2d87f25"
   },
   "patterns": {
     "input": ["^[A-Za-z][\\x2d-\\x3aA-Z_a-z]{0,199}$"],

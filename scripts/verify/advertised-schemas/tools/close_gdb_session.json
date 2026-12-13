@@ -1,7 +1,9 @@
 {
   "schemas": {
     "input compact": "d5defc56611ce19d",
-    "output compact": "eed7b3ff8d51990e"
+    "input full": "d5defc56611ce19d",
+    "output compact": "eed7b3ff8d51990e",
+    "output full": "c200bb36662575a0"
   },
   "patterns": {
     "input": [

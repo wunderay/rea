@@ -1,13 +1,27 @@
 {
   "schemas": {
     "input compact": "6643b2605c71f738",
-    "output compact": "4babf3ed292a48aa"
+    "input full": "6643b2605c71f738",
+    "output compact": "4babf3ed292a48aa",
+    "output full": "f15fca6503b44be1"
   },
   "patterns": {
     "input": [
       "^observed_endpoint_[0-9a-f]{64}$",
       "^static_endpoint_[0-9a-f]{64}$"
     ],
-    "output": ["^[^\\x00]*$", "^ev_[0-9a-f]{64}$"]
+    "output": [
+      "^0x[0-9A-Fa-f]{1,16}$",
+      "^[0-9a-f]{64}$",
+      "^[^\\x00]*$",
+      "^endpoint_comparison_[0-9a-f]{64}$",
+      "^endpoint_match_[0-9a-f]{64}$",
+      "^ev_[0-9a-f]{64}$",
+      "^jag_[0-9a-f]{64}$",
+      "^jag_node_[0-9a-f]{64}$",
+      "^jag_observation_[0-9a-f]{64}$",
+      "^observed_endpoint_[0-9a-f]{64}$",
+      "^static_endpoint_[0-9a-f]{64}$"
+    ]
   }
 }
