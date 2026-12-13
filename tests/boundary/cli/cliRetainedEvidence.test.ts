@@ -1,3 +1,7 @@
+import {
+  RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
+  CLI_RETAINED_EVIDENCE_MAX_AGE_MS,
+} from "../../../src/domain/analysisResourceLimits.js";
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmod,
@@ -29,7 +33,6 @@ import {
 } from "../../../src/cli/cliEvidenceRetention.js";
 import { createByteEntropyService } from "../../../src/composition/binaryDiagnostics/byteEntropy.js";
 import { PARTIAL_OBSERVATION_DELIVERY } from "../../../src/domain/agentResultBudget.js";
-import { CLI_RETAINED_EVIDENCE_MAX_AGE_MS } from "../../../src/domain/analysisResourceLimits.js";
 import { AnalysisInputError } from "../../../src/domain/analysisErrorCore.js";
 import {
   createEvidence,
@@ -43,6 +46,9 @@ import { unknownTarget } from "../../../src/domain/targetIdentity.js";
 import { HOST_PLATFORM } from "../../../src/platform/HostPlatform.js";
 import { writeOrderedZip } from "../../fixtures/artifactEntryOrder.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
+
+/** The suggested agent result budget, selected by its launch seed. */
+const SUGGESTED_SEED = String(RECOMMENDED_AGENT_RESULT_BUDGET_BYTES);
 
 type Output = {
   readonly summary: unknown;
@@ -73,12 +79,15 @@ const workspace = async (extra: Record<string, string> = {}) => {
   const root = await createTestTempDirectory("rea-retain-target-");
   const target = join(root, "bytes");
   await writeFile(target, randomBytes(1024 * 1024));
-  // The shipped defaults: no test seed for the budget or the cache size.
+  // The suggested budget and the shipped cache size.
   const environment: Record<string, string> = {
     HOME: home,
     XDG_CACHE_HOME: cache,
     TMPDIR: root,
     PATH: process.env.PATH ?? "/usr/bin:/bin",
+    REA_AGENT_RESULT_BUDGET_BYTES: String(
+      RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
+    ),
     ...extra,
   };
   const directory = cliRetainedEvidenceDirectory(environment, process.platform);
@@ -437,7 +446,10 @@ it("never uses a cache whose path holds a value marked sensitive", async () => {
         evidenceOutput: undefined,
         sensitiveValues: [marked],
       }),
-    { retention: { directory, capBytes: 1024 * 1024 * 1024 } },
+    {
+      agentBudgetSeed: SUGGESTED_SEED,
+      retention: { directory, capBytes: 1024 * 1024 * 1024 },
+    },
   )) as Output;
   expect(output.delivery).toMatchObject({ retained: "not-retained" });
   expect(output.delivery.retention_failure).toEqual(expect.any(String));
@@ -459,6 +471,7 @@ it("never uses a cache whose path holds a value marked sensitive", async () => {
         sensitiveValues: [marked],
       }),
     {
+      agentBudgetSeed: SUGGESTED_SEED,
       retention: {
         directory: join(linkRoot, "evidence"),
         capBytes: 1024 * 1024 * 1024,
@@ -493,7 +506,7 @@ it("withdraws the publication receipt of a bundle the cache discards", async () 
       })) as Output,
       receipt: cliEvidencePublicationReceipt(),
     }),
-    { retention: { directory, capBytes } },
+    { agentBudgetSeed: SUGGESTED_SEED, retention: { directory, capBytes } },
   );
   expect(output.delivery).toMatchObject({ retained: "not-retained" });
   expect(output.delivery.retention_failure).toContain("larger than");
@@ -589,6 +602,9 @@ it("retains an over-budget partial observation from a failed CLI run, pages it, 
       XDG_CACHE_HOME: cache,
       TMPDIR: tmp,
       PATH: process.env.PATH ?? "/usr/bin:/bin",
+      REA_AGENT_RESULT_BUDGET_BYTES: String(
+        RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
+      ),
       ...extra,
     };
     return {
@@ -797,6 +813,7 @@ it("preserves failure facts, source closure, sensitive-path redaction, receipt w
         receipt: cliEvidencePublicationReceipt(),
       }),
       {
+        agentBudgetSeed: SUGGESTED_SEED,
         retention: {
           directory: input.retentionDir ?? directory,
           capBytes: input.capBytes ?? 1024 * 1024 * 1024,
@@ -971,6 +988,7 @@ it.each([false, true])(
       capBytes = 1024 * 1024 * 1024,
     ) =>
       withCliEvidencePublication(() => publishResult(sources), {
+        agentBudgetSeed: SUGGESTED_SEED,
         retention: { directory, capBytes },
       });
     const publish = async (sources: readonly Evidence[]) => {
@@ -1070,7 +1088,10 @@ it.each([false, true])(
         );
         expect((await stat(expanded.path)).mtimeMs).toBe(lastUsed.getTime());
       },
-      { retention: { directory, capBytes: smallerCap } },
+      {
+        agentBudgetSeed: SUGGESTED_SEED,
+        retention: { directory, capBytes: smallerCap },
+      },
     );
   },
 );

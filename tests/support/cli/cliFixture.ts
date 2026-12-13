@@ -27,6 +27,7 @@ import { terminalStdoutInvocation } from "./terminalStdout.js";
 import { childHomeEnvironment, selectsChildHome } from "./childHome.js";
 import {
   completeEvidenceCliArguments,
+  testCliDeliveryEnvironment,
   type TestDelivery,
 } from "../completeEvidenceByDefault.js";
 
@@ -229,7 +230,11 @@ export const createTestCli = (
         : { command: process.execPath, arguments: rea };
     const result = await processes.run(command, commandArguments, {
       cwd: cwd ?? process.cwd(),
-      env: cliProcessEnvironment(environment, compileCache, home),
+      env: cliProcessEnvironment(
+        testCliDeliveryEnvironment(environment, delivery),
+        compileCache,
+        home,
+      ),
       ...(input === undefined ? {} : { input }),
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
     });

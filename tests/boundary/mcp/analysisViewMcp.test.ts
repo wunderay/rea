@@ -1,3 +1,4 @@
+import { selectAnalysisViewPageBytesForTesting } from "../../../src/domain/analysisView/analysisViewPageAllowance.js";
 import { evidenceResult } from "../../support/mcp/toolResult.js";
 import { agentBudgetDelivery } from "../../../src/domain/agentResultBudget.js";
 import {
@@ -85,6 +86,11 @@ afterAll(() => schemaValidation.clear());
 it.each(["ordinary", "oversized-singleton"] as const)(
   "preserves retained layout symbol bytes across %s pages",
   async (kind) => {
+    // Split pages at the former 1 MiB allowance.
+    selectAnalysisViewPageBytesForTesting(1024 * 1024);
+    onTestFinished(() => {
+      selectAnalysisViewPageBytesForTesting();
+    });
     const layout = analysisViewLayoutFixture();
     const template = layout.symbols[0]!;
     const lengths =
@@ -166,6 +172,11 @@ it.each(["ordinary", "oversized-singleton"] as const)(
 it.each(["ordinary", "oversized-singleton"] as const)(
   "preserves model artifact metadata rows across %s byte-bounded pages",
   async (kind) => {
+    // Split pages at the former 1 MiB allowance.
+    selectAnalysisViewPageBytesForTesting(1024 * 1024);
+    onTestFinished(() => {
+      selectAnalysisViewPageBytesForTesting();
+    });
     const root = await createTestTempDirectory("rea-model-view-mcp-");
     const path = join(root, `${kind}.gguf`);
     const lengths =
@@ -2369,6 +2380,11 @@ it("projects an environment manifest identically from retained, portable and fil
 });
 
 it("pages retained raw array rows without losing the parent and refuses an oversized row", async () => {
+  // Split pages at the former 1 MiB allowance.
+  selectAnalysisViewPageBytesForTesting(1024 * 1024);
+  onTestFinished(() => {
+    selectAnalysisViewPageBytesForTesting();
+  });
   const { client, session } = await connect();
   const rows = [
     { from_address: "0x10", to_address: "0x20", source: "fixups" },
@@ -2459,6 +2475,11 @@ it.each([
 ])(
   "pages a recorded row when its parent parameters do not fit",
   async ({ queryBytes, rowBytes }) => {
+    // Split pages at the former 1 MiB allowance.
+    selectAnalysisViewPageBytesForTesting(1024 * 1024);
+    onTestFinished(() => {
+      selectAnalysisViewPageBytesForTesting();
+    });
     const { client, session } = await connect();
     const { toolDefinition } = await advertisedMcpToolSchemas(
       client,

@@ -6,7 +6,7 @@ import { createCli } from "../../../src/cli.js";
 import { AGENT_RESULT_BUDGET_ENVIRONMENT } from "../../../src/domain/agentResultBudget.js";
 import { analysisRefusalRemediation } from "../../../src/domain/analysisRefusal.js";
 import type { AdjustableBudget } from "../../../src/domain/analysisRefusal.js";
-import { DEFAULT_AGENT_RESULT_BUDGET_BYTES } from "../../../src/domain/analysisResourceLimits.js";
+import { RECOMMENDED_AGENT_RESULT_BUDGET_BYTES } from "../../../src/domain/analysisResourceLimits.js";
 import { clientProjections } from "../../fixtures/mcpClientProjection.js";
 import { connectFirmwareInspectionClient } from "../../support/mcp/firmwareInspectionFixture.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
@@ -257,7 +257,7 @@ describe("inspect_firmware_mmio split-immediate CLI and MCP parity", () => {
     expect(delivery.budget_bytes).toBe(SELECTED_BUDGET_BYTES);
     expect(delivery.complete_bytes).toBeGreaterThan(SELECTED_BUDGET_BYTES);
     expect(delivery.complete_bytes).toBeLessThanOrEqual(
-      DEFAULT_AGENT_RESULT_BUDGET_BYTES,
+      RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
     );
     expect(summary).toMatchObject({
       operation: "inspect_analysis_view",

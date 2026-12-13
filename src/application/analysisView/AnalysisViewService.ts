@@ -51,7 +51,7 @@ import {
 } from "../../domain/immutableJson.js";
 import { err, ok, type Result } from "../../domain/result.js";
 import { currentAgentResultBudget } from "../../domain/agentResultBudget.js";
-import { DEFAULT_AGENT_RESULT_BUDGET_BYTES } from "../../domain/analysisResourceLimits.js";
+import { RECOMMENDED_AGENT_RESULT_BUDGET_BYTES } from "../../domain/analysisResourceLimits.js";
 import { jsonValueByteLength } from "../../domain/jsonValueByteLength.js";
 import { jsonStringByteLength } from "../../domain/jsonStringByteLength.js";
 import {
@@ -81,12 +81,12 @@ export interface AnalysisViewReadOptions extends EvidenceFileReadOptions {
 
 /**
  * Compact JSON bytes one view answer may use: the effective agent result
- * budget, or the default when an invalid seed leaves delivery unbudgeted.
+ * budget, or the suggested budget when delivery is unbudgeted.
  * It sizes an evidence-json page whose `limit` is omitted.
  */
 const viewBudgetBytes = (agentBudgetSeed: string | undefined): number =>
   currentAgentResultBudget(agentBudgetSeed)?.bytes ??
-  DEFAULT_AGENT_RESULT_BUDGET_BYTES;
+  RECOMMENDED_AGENT_RESULT_BUDGET_BYTES;
 
 /** Validate one view request, resolve its selected source, then project completed Evidence. */
 export const inspectAnalysisView = async (

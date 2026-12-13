@@ -24,7 +24,10 @@ import {
 
 /** A view selects a page of retained Evidence, so complete delivery has none. */
 const requireSummaryForView = (
-  input: { readonly detail: "complete" | "summary"; readonly view?: unknown },
+  input: {
+    readonly detail?: "complete" | "summary" | undefined;
+    readonly view?: unknown;
+  },
   context: z.RefinementCtx,
 ): void => {
   if (input.view !== undefined && input.detail === "complete")
@@ -41,9 +44,9 @@ export const inspectUefiFirmwareRequestSchema =
     .extend({
       detail: z
         .enum(["complete", "summary"])
-        .default("summary")
+        .optional()
         .describe(
-          "summary (default) retains the complete map in this session and returns counts, or the selected view; complete returns every volume, file and section inline and can exceed client result limits.",
+          "complete (default, unless view is given) returns every volume, file and section inline; summary retains the complete map in this session and returns counts, or the selected view.",
         ),
       view: uefiFirmwareViewRequestSchema
         .optional()
@@ -59,9 +62,9 @@ export const extractUefiFirmwareRequestSchema =
     .extend({
       detail: z
         .enum(["complete", "summary"])
-        .default("summary")
+        .optional()
         .describe(
-          "summary (default) retains the complete manifest in this session and returns counts with the first published files, or the selected view; complete lists every published file inline and can exceed client result limits for a whole image.",
+          "complete (default, unless view is given) lists every published file inline; summary retains the complete manifest in this session and returns counts with the first published files, or the selected view.",
         ),
       view: uefiExtractionViewRequestSchema
         .optional()

@@ -11,7 +11,7 @@ import {
 import { AnalysisResourceConstraintError } from "../../../src/domain/analysisErrorCore.js";
 import { projectAnalysisError } from "../../../src/domain/analysisErrorProjection.js";
 import { analysisErrorProjectionSchema } from "../../../src/domain/analysisErrorProjectionSchema.js";
-import { DEFAULT_AGENT_RESULT_BUDGET_BYTES } from "../../../src/domain/analysisResourceLimits.js";
+import { RECOMMENDED_AGENT_RESULT_BUDGET_BYTES } from "../../../src/domain/analysisResourceLimits.js";
 import type { JsonValue } from "../../../src/domain/jsonValue.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { captureResultOutput } from "../../support/cli/capturedOutput.js";
@@ -63,7 +63,10 @@ const publish = (
           evidenceOutput: undefined,
         },
       ),
-    retention === undefined ? {} : { retention },
+    {
+      agentBudgetSeed: String(RECOMMENDED_AGENT_RESULT_BUDGET_BYTES),
+      ...(retention === undefined ? {} : { retention }),
+    },
   ) as Promise<unknown> as Promise<{
     readonly details: Record<string, unknown>;
     readonly [key: string]: unknown;
@@ -76,7 +79,7 @@ it.for([
   "saves an over-budget %s failure to the retained cache and prints its bounded summary",
   async ([, printed, label]) => {
     expect(Buffer.byteLength(JSON.stringify(printed))).toBeGreaterThan(
-      DEFAULT_AGENT_RESULT_BUDGET_BYTES,
+      RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
     );
     const root = await createTestTempDirectory("rea-cli-failure-budget-");
     const output = await publish(printed, {
@@ -84,7 +87,7 @@ it.for([
       capBytes: 1024 * 1024 * 1024,
     });
     expect(Buffer.byteLength(JSON.stringify(output))).toBeLessThanOrEqual(
-      DEFAULT_AGENT_RESULT_BUDGET_BYTES,
+      RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
     );
     // The command's label stays on the bounded failure, apart from its
     // canonical fields.

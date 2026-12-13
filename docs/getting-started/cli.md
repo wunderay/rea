@@ -19,9 +19,9 @@ without a global installation:
 npx -y rea-agents@latest analyze-javascript-application /absolute/path/to/app --json
 ```
 
-Use an extracted application directory or an ASAR as the target. The CLI applies the
-agent result budget by default. A large graph can produce a summary with a
-reference to the complete Evidence.
+Use an extracted application directory or an ASAR as the target. The CLI delivers
+complete Evidence by default; set `REA_AGENT_RESULT_BUDGET_BYTES` to receive a
+summary with a reference to the complete Evidence when a large graph exceeds it.
 Generic `rea analyze PATH` selects this workflow for directories and `.asar`
 files when neither `--provider` nor `--snapshot` is supplied. See
 [JavaScript artifact reconstruction](../guides/javascript/javascript-artifact-reconstruction.md)

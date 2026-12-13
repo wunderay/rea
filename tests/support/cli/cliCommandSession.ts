@@ -7,6 +7,7 @@ import { withParsedStdout, type CliResult } from "./cliResult.js";
 import { waitForExit } from "../process/processFixture.js";
 import {
   completeEvidenceCliArguments,
+  testCliDeliveryEnvironment,
   type TestDelivery,
 } from "../completeEvidenceByDefault.js";
 import {
@@ -211,7 +212,16 @@ class SharedCliProcess implements CliCommandSession {
     const result = this.#queue.then(async () => {
       const selected =
         request.delivery === "budgeted"
-          ? request
+          ? {
+              ...request,
+              environment: {
+                ...request.environment,
+                ...testCliDeliveryEnvironment(
+                  request.environment,
+                  request.delivery,
+                ),
+              } as Readonly<Record<string, string>>,
+            }
           : {
               ...request,
               arguments: await completeEvidenceCliArguments(

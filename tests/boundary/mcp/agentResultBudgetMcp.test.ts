@@ -7,7 +7,7 @@ import { expect, it, onTestFinished } from "vitest";
 import { createCli } from "../../../src/cli.js";
 
 import {
-  DEFAULT_AGENT_RESULT_BUDGET_BYTES,
+  RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
   MINIMUM_AGENT_RESULT_BUDGET_BYTES,
 } from "../../../src/domain/analysisResourceLimits.js";
 import {
@@ -31,12 +31,19 @@ const connect = async (overrides: Record<string, string> = {}) => {
   const session = createTestBinarySession(() => {
     throw new Error("Entropy inspection must not start a deep provider");
   });
-  // Exercise the default budget, not the complete-delivery seed the test
+  // Exercise the suggested budget, not the complete-delivery seed the test
   // environment gives spawned processes.
-  const { REA_AGENT_RESULT_BUDGET_BYTES: _seed, ...environment } = process.env;
   const server = createServer(
     { kind: "session", session },
-    { environment: { ...environment, ...overrides } },
+    {
+      environment: {
+        ...process.env,
+        REA_AGENT_RESULT_BUDGET_BYTES: String(
+          RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
+        ),
+        ...overrides,
+      },
+    },
   );
   const resources: Array<{ close(): Promise<void> }> = [];
   onTestFinished(async () => {
@@ -121,7 +128,7 @@ type EvidenceJsonPage = {
 const pageEvidenceJson = async (
   client: Client,
   next: NonNullable<Delivery["next"]>,
-  budgetBytes = DEFAULT_AGENT_RESULT_BUDGET_BYTES,
+  budgetBytes = RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
 ): Promise<string> => {
   const pages: string[] = [];
   let offset: number | null = 0;
@@ -154,7 +161,7 @@ it("delivers a retained summary with a cursor when complete Evidence exceeds the
   });
   expect(delivered.isError).not.toBe(true);
   expect(textBytes(delivered.content)).toBeLessThanOrEqual(
-    DEFAULT_AGENT_RESULT_BUDGET_BYTES,
+    RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
   );
   const delivery = deliveryOf(delivered);
   const { summary } = delivery;
@@ -172,7 +179,7 @@ it("delivers a retained summary with a cursor when complete Evidence exceeds the
   });
   expect(delivery).toMatchObject({
     kind: "agent-budget-summary",
-    budget_bytes: DEFAULT_AGENT_RESULT_BUDGET_BYTES,
+    budget_bytes: RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
     evidence_id: view.parent_evidence_id,
     retained: "session",
     next: {
@@ -469,6 +476,9 @@ it("writes nothing for CLI overflow with --no-retain and names both rerun comman
     XDG_CACHE_HOME: cache,
     XDG_STATE_HOME: cache,
     PATH: process.env.PATH ?? "/usr/bin:/bin",
+    REA_AGENT_RESULT_BUDGET_BYTES: String(
+      RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
+    ),
   };
   const argv = [
     "inspect-byte-entropy",
@@ -581,12 +591,16 @@ it("delivers the same over-budget summary through CLI publication, with complete
     detail: "complete" | "summary" | undefined,
     evidenceOutput?: string,
   ) =>
-    publishCliAnalysisEvidence(inspected, {
-      operation: "inspect_byte_entropy",
-      signal: new AbortController().signal,
-      detail,
-      evidenceOutput,
-    });
+    withCliEvidencePublication(
+      () =>
+        publishCliAnalysisEvidence(inspected, {
+          operation: "inspect_byte_entropy",
+          signal: new AbortController().signal,
+          detail,
+          evidenceOutput,
+        }),
+      { agentBudgetSeed: String(RECOMMENDED_AGENT_RESULT_BUDGET_BYTES) },
+    );
 
   const unretained = (await publish(undefined)) as {
     readonly summary: unknown;
@@ -608,9 +622,16 @@ it("delivers the same over-budget summary through CLI publication, with complete
   );
   // The invocation's captured seed, a valid value below the result size,
   // decides the budget.
-  const seeded = (await withCliEvidencePublication(() => publish(undefined), {
-    agentBudgetSeed: "8192",
-  })) as { readonly delivery: Delivery & { readonly budget_source: string } };
+  const seeded = (await withCliEvidencePublication(
+    () =>
+      publishCliAnalysisEvidence(inspected, {
+        operation: "inspect_byte_entropy",
+        signal: new AbortController().signal,
+        detail: undefined,
+        evidenceOutput: undefined,
+      }),
+    { agentBudgetSeed: "8192" },
+  )) as { readonly delivery: Delivery & { readonly budget_source: string } };
   expect(seeded.delivery).toMatchObject({
     budget_bytes: 8192,
     budget_source: "setting",

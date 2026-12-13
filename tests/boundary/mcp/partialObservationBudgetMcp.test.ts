@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 
 import { inspectAnalysisView } from "../../../src/application/analysisView/AnalysisViewService.js";
-import { publishCliAnalysisEvidence } from "../../../src/cli/analysisEvidenceDelivery.js";
+import { publishCliAnalysisEvidence as publishUnbudgeted } from "../../../src/cli/analysisEvidenceDelivery.js";
+import { withCliEvidencePublication } from "../../../src/cli/cliEvidencePublication.js";
 import {
   cliDeliveredEvidence,
   withCliResultControls,
@@ -20,6 +21,7 @@ import { projectAnalysisError } from "../../../src/domain/analysisErrorProjectio
 import {
   MAXIMUM_AGENT_RESULT_BUDGET_BYTES,
   MINIMUM_AGENT_RESULT_BUDGET_BYTES,
+  RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
 } from "../../../src/domain/analysisResourceLimits.js";
 import { parseEvidence, type Evidence } from "../../../src/domain/evidence.js";
 import type { JsonValue } from "../../../src/domain/jsonValue.js";
@@ -27,6 +29,15 @@ import { err, ok } from "../../../src/domain/result.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { connectBudgetedLayout } from "./budgetedLayout.js";
+
+/**
+ * CLI publication under the suggested agent result budget. Delivery is
+ * unbudgeted by default, so these tests select a budget explicitly.
+ */
+const publishCliAnalysisEvidence: typeof publishUnbudgeted = (...arguments_) =>
+  withCliEvidencePublication(() => publishUnbudgeted(...arguments_), {
+    agentBudgetSeed: String(RECOMMENDED_AGENT_RESULT_BUDGET_BYTES),
+  });
 
 type Delivery = {
   readonly kind: string;

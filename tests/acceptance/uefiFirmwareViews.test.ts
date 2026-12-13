@@ -63,17 +63,20 @@ const extractionResult = (structured: unknown) =>
   toolContract("extract_uefi_firmware").outputSchema.parse(structured)
     .normalized_result;
 
-it("summarizes UEFI firmware by default and finds a named driver for extraction", async () => {
+it("summarizes UEFI firmware on request and finds a named driver for extraction", async () => {
   const root = await createTestTempDirectory("rea-uefi-views-");
   const path = join(root, "flash.fd");
   await writeFile(path, buildNamedDriverImage());
   const { call } = await connectLocalToolsMcp();
 
-  const summarized = await call("inspect_uefi_firmware", { path });
+  const summarized = await call("inspect_uefi_firmware", {
+    path,
+    detail: "summary",
+  });
   expect(summarized.isError, JSON.stringify(summarized.content)).not.toBe(true);
   const summary = inspectionResult(summarized.structuredContent);
   if (!("kind" in summary) || summary.kind !== "summary")
-    throw new Error("Default delivery must be the retained summary");
+    throw new Error("Summary delivery must be the retained summary");
   expect(summary.summary).toMatchObject({
     volume_count: 1,
     top_level_volume_count: 1,
@@ -163,11 +166,12 @@ it("summarizes UEFI firmware by default and finds a named driver for extraction"
     path,
     output_directory: join(root, "out"),
     target: { kind: "ffs-file", offset: file.offset, source_stream: null },
+    detail: "summary",
   });
   expect(extracted.isError, JSON.stringify(extracted.content)).not.toBe(true);
   const extraction = extractionResult(extracted.structuredContent);
   if (!("kind" in extraction) || extraction.kind !== "summary")
-    throw new Error("Default extraction delivery must be the retained summary");
+    throw new Error("Summary extraction delivery must be the retained summary");
   // A targeted extraction fits in the summary preview, so no page is needed.
   expect(extraction.summary.files_preview.omitted).toBe(0);
   const pe32 = extraction.summary.files_preview.items.find(
@@ -282,11 +286,12 @@ it("summarizes a whole-image extraction and pages its manifest", async () => {
   const extracted = await call("extract_uefi_firmware", {
     path,
     output_directory: join(root, "whole"),
+    detail: "summary",
   });
   expect(extracted.isError, JSON.stringify(extracted.content)).not.toBe(true);
   const summary = extractionResult(extracted.structuredContent);
   if (!("kind" in summary) || summary.kind !== "summary")
-    throw new Error("Default extraction delivery must be the retained summary");
+    throw new Error("Summary extraction delivery must be the retained summary");
   expect(summary.summary).toMatchObject({
     file_count: 4,
     gap_count: 1,
@@ -398,11 +403,12 @@ it("previews the first extracted files and pages the rest in both orders", async
   const extracted = await call("extract_uefi_firmware", {
     path,
     output_directory: join(root, "out"),
+    detail: "summary",
   });
   expect(extracted.isError, JSON.stringify(extracted.content)).not.toBe(true);
   const summary = extractionResult(extracted.structuredContent);
   if (!("kind" in summary) || summary.kind !== "summary")
-    throw new Error("Default extraction delivery must be the retained summary");
+    throw new Error("Summary extraction delivery must be the retained summary");
   expect(summary.summary.file_count).toBe(fileTotal);
   expect(summary.summary.files_preview.items).toHaveLength(
     UEFI_EXTRACTION_PREVIEW_FILES,

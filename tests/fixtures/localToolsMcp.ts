@@ -1,3 +1,4 @@
+import { RECOMMENDED_AGENT_RESULT_BUDGET_BYTES } from "../../src/domain/analysisResourceLimits.js";
 import { withCanonicalOutputSchema } from "./canonicalOutputSchema.js";
 import {
   Client,
@@ -59,6 +60,13 @@ export async function connectLocalToolsMcp(
     ],
     env: localToolsMcpEnvironment({
       ...(ownedHome === undefined ? {} : childHomeEnvironment(ownedHome.root)),
+      ...(delivery === "budgeted"
+        ? {
+            REA_AGENT_RESULT_BUDGET_BYTES: String(
+              RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
+            ),
+          }
+        : {}),
       ...environment,
     }),
     stderr: "pipe",

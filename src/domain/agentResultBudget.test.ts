@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import {
-  DEFAULT_AGENT_RESULT_BUDGET_BYTES,
+  RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
   MAXIMUM_AGENT_RESULT_BUDGET_BYTES,
   MINIMUM_AGENT_RESULT_BUDGET_BYTES,
 } from "./analysisResourceLimits.js";
@@ -14,11 +14,9 @@ import {
 import type { JsonValue } from "./jsonValue.js";
 import { runWithAnalysisOperationSnapshot } from "./analysisOperationSnapshot.js";
 
-it("resolves the runtime override, then the launch seed, then the default", () => {
-  expect(currentAgentResultBudget(undefined)).toEqual({
-    bytes: DEFAULT_AGENT_RESULT_BUDGET_BYTES,
-    source: "default",
-  });
+it("resolves the runtime override, then the launch seed, and is otherwise unbudgeted", () => {
+  // Without a selected budget, results are delivered complete.
+  expect(currentAgentResultBudget(undefined)).toBeUndefined();
   const seeded = "8192";
   expect(currentAgentResultBudget(seeded)).toEqual({
     bytes: 8192,
@@ -70,7 +68,7 @@ const TEXT_VARIANTS = [
 ] as const;
 
 const budgets: readonly AgentResultBudget[] = [
-  { bytes: DEFAULT_AGENT_RESULT_BUDGET_BYTES, source: "default" },
+  { bytes: RECOMMENDED_AGENT_RESULT_BUDGET_BYTES, source: "setting" },
   { bytes: 8192, source: "runtime" },
 ];
 

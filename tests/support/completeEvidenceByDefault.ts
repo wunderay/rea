@@ -3,6 +3,7 @@ import type { Client } from "@modelcontextprotocol/client";
 
 import { TOOL_CONTRACTS } from "../../src/contracts/toolContracts.js";
 import { AGENT_BUDGET_OPERATIONS } from "../../src/domain/analysisView/retainedViewOperations.js";
+import { RECOMMENDED_AGENT_RESULT_BUDGET_BYTES } from "../../src/domain/analysisResourceLimits.js";
 import { createCli } from "../../src/cli.js";
 import { parseCliArgv } from "../../src/cli/argvParser.js";
 import { cliCommands } from "../../src/cli/commandRegistry.js";
@@ -11,27 +12,50 @@ import { parseCliGlobalArguments } from "../../src/cliBuiltinArguments.js";
 import { COMPLETE_DETAIL } from "./completeDetail.js";
 
 /**
- * Test-harness delivery policy. Production omitted `detail` is budgeted:
- * complete Evidence when it fits the agent result budget, a retained summary
- * otherwise. Most tests read complete Evidence, so the shared transport
- * helpers request it by default. Tests whose subject is delivery itself pass
- * `"budgeted"` to send calls exactly as written.
+ * Test-harness delivery policy. Production omitted `detail` delivers complete
+ * Evidence unless an agent result budget is selected; with one, a result over
+ * it is delivered as a retained summary. Most tests read complete Evidence,
+ * so the shared transport helpers request it by default. Tests whose subject
+ * is budgeted delivery itself pass `"budgeted"` to send calls exactly as
+ * written under the suggested budget.
  */
 export type TestDelivery = "completeEvidenceByDefault" | "budgeted";
 
 /**
  * The server environment for a test's delivery choice. The test environment
  * seeds the largest agent result budget so spawned processes deliver complete
- * Evidence; a "budgeted" test removes that seed and gets the shipped default.
+ * Evidence; a "budgeted" test selects the suggested budget instead.
  */
 export const testDeliveryEnvironment = (
   environment: NodeJS.ProcessEnv,
   delivery: TestDelivery | undefined,
-): NodeJS.ProcessEnv => {
-  if (delivery !== "budgeted") return environment;
-  const { REA_AGENT_RESULT_BUDGET_BYTES: _seed, ...shipped } = environment;
-  return shipped;
-};
+): NodeJS.ProcessEnv =>
+  delivery === "budgeted"
+    ? {
+        ...environment,
+        REA_AGENT_RESULT_BUDGET_BYTES: String(
+          RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
+        ),
+      }
+    : environment;
+
+/**
+ * A CLI child's application environment for a test's delivery choice: a
+ * "budgeted" run selects the suggested budget unless the test chose its own.
+ */
+export const testCliDeliveryEnvironment = (
+  environment: NodeJS.ProcessEnv | undefined,
+  delivery: TestDelivery | undefined,
+): NodeJS.ProcessEnv | undefined =>
+  delivery === "budgeted" &&
+  environment?.REA_AGENT_RESULT_BUDGET_BYTES === undefined
+    ? {
+        ...environment,
+        REA_AGENT_RESULT_BUDGET_BYTES: String(
+          RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
+        ),
+      }
+    : environment;
 
 const contracts = new Map(
   TOOL_CONTRACTS.map((contract) => [contract.name, contract] as const),

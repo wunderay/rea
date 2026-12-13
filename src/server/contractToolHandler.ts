@@ -96,6 +96,16 @@ export type RetainedSummaryOperation<Input> =
       ) => Promise<Result<Evidence, AnalysisError>>;
     };
 
+/**
+ * Summary delivery is selected by `detail: "summary"`, or by a view when
+ * `detail` is omitted; otherwise the complete Evidence is delivered.
+ */
+const retainsSummary = (
+  detail: "complete" | "summary" | undefined,
+  view: unknown,
+): boolean =>
+  detail === "summary" || (detail === undefined && view !== undefined);
+
 /** Validate delivery selection before inspection and retain its complete source for summaries. */
 export const createRetainedSummaryToolHandler = <
   Name extends string,
@@ -119,12 +129,13 @@ export const createRetainedSummaryToolHandler = <
       if (operation.admission === "sdk") {
         // The MCP SDK already validated `rawInput` against `contract.inputSchema`.
         const { detail, view, ...input } = rawInput as z.output<InputSchema>;
-        if (detail === "summary") {
+        const summarized = retainsSummary(detail, view);
+        if (summarized) {
           const ready = requireAnalysisViewRetention(contract.name, retention);
           if (!ready.ok) return ready;
         }
         const inspected = await operation.summary(input, options);
-        return detail === "summary" && inspected.ok
+        return summarized && inspected.ok
           ? projectRetainedAnalysis(
               inspected.value,
               retention,
@@ -139,7 +150,8 @@ export const createRetainedSummaryToolHandler = <
       );
       if (!parsed.ok) return parsed;
       const { detail, view } = parsed.value;
-      if (detail === "summary") {
+      const summarized = retainsSummary(detail, view);
+      if (summarized) {
         const ready = requireAnalysisViewRetention(contract.name, retention);
         if (!ready.ok) return ready;
       }
@@ -153,7 +165,7 @@ export const createRetainedSummaryToolHandler = <
           : rawInput,
         options,
       );
-      return detail === "summary" && inspected.ok
+      return summarized && inspected.ok
         ? projectRetainedAnalysis(
             inspected.value,
             retention,

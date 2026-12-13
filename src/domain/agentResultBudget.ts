@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  DEFAULT_AGENT_RESULT_BUDGET_BYTES,
+  RECOMMENDED_AGENT_RESULT_BUDGET_BYTES,
   DEFAULT_CLI_RETAINED_EVIDENCE_BYTES,
   MAXIMUM_AGENT_RESULT_BUDGET_BYTES,
   MAXIMUM_CLI_RETAINED_EVIDENCE_BYTES,
@@ -27,7 +27,7 @@ export const ESTIMATED_JSON_BYTES_PER_TOKEN = 3;
 export const AGENT_RESULT_BUDGET_ENVIRONMENT = "REA_AGENT_RESULT_BUDGET_BYTES";
 
 const decimalInteger = /^[1-9]\d*$/u;
-const seedConstraint = `${AGENT_RESULT_BUDGET_ENVIRONMENT} must be a decimal integer from ${String(MINIMUM_AGENT_RESULT_BUDGET_BYTES)} to ${String(MAXIMUM_AGENT_RESULT_BUDGET_BYTES)} bytes; the default is ${String(DEFAULT_AGENT_RESULT_BUDGET_BYTES)}.`;
+const seedConstraint = `${AGENT_RESULT_BUDGET_ENVIRONMENT} must be a decimal integer from ${String(MINIMUM_AGENT_RESULT_BUDGET_BYTES)} to ${String(MAXIMUM_AGENT_RESULT_BUDGET_BYTES)} bytes; unset, results are delivered complete (${String(RECOMMENDED_AGENT_RESULT_BUDGET_BYTES)} is a suggested budget).`;
 
 /** Launch seed admission, shared with settings inspection and doctor. */
 export const agentResultBudgetBytesSchema = z
@@ -78,14 +78,14 @@ export const cliRetainedEvidenceBytes = (seed: string | undefined): number => {
 /** The budget in force for this operation and where it came from. */
 export interface AgentResultBudget {
   readonly bytes: number;
-  readonly source: "default" | "setting" | "runtime";
+  readonly source: "setting" | "runtime";
 }
 
 /**
- * The accepted operation's override, then the launch seed, then the built-in
- * default. An invalid seed is not replaced by the default: delivery is not
- * budgeted (complete, as before the budget existed), and settings inspection
- * and doctor report the seed. A delivery budget never refuses work.
+ * The accepted operation's override, then the launch seed. Without either,
+ * or with an invalid seed, delivery is not budgeted: results are delivered
+ * complete. Settings inspection and doctor report an invalid seed. A
+ * delivery budget never refuses work.
  */
 export const currentAgentResultBudget = (
   /** The launch seed from the environment the CLI or server captured. */
@@ -93,8 +93,7 @@ export const currentAgentResultBudget = (
 ): AgentResultBudget | undefined => {
   const override = currentAnalysisSettingOverride(AGENT_RESULT_BUDGET_SETTING);
   if (override !== undefined) return { bytes: override, source: "runtime" };
-  if (seed === undefined)
-    return { bytes: DEFAULT_AGENT_RESULT_BUDGET_BYTES, source: "default" };
+  if (seed === undefined) return undefined;
   const parsed = agentResultBudgetBytesSchema.safeParse(seed);
   return parsed.success ? { bytes: parsed.data, source: "setting" } : undefined;
 };
