@@ -34,6 +34,7 @@ import { readOpenCodePolicyBlock } from "./OpenCodePolicy.js";
 import { admitClientStdioConnection } from "./ClientRegistrationConnection.js";
 import {
   admitClientRemoteConnection,
+  foreignRemoteAuthentication,
   replaceClientRegistrationRemote,
 } from "./ClientRegistrationRemote.js";
 import type { McpRegistrationClient } from "./McpRegistrationCatalog.js";
@@ -226,6 +227,24 @@ export const prepareRegistration = async (
   if (!effective.ok) return configurationLayerFailure(effective.error);
   const admitted = admitEffectiveLauncher(client, effective.value, launcher);
   if (!admitted.ok) return admitted;
+  if (launcher.transport === "http") {
+    const foreign = foreignRemoteAuthentication(
+      registrationTarget,
+      launcher.url,
+      effective.value === undefined
+        ? undefined
+        : effectiveClientServer(effective.value, PRODUCT_IDENTITY.mcpServerKey),
+      desired.value,
+      inheritedServer,
+    );
+    if (foreign.length > 0)
+      return err(
+        new ConfigurationError(
+          `Another configuration layer gives the rea entry authentication settings (${foreign.join(", ")}) that were not written for this URL's origin, so the client would send them to the new server. Remove them from that layer, or register a URL on the origin they were written for; no settings were written.${inlineCaution(client)}`,
+          { diagnostics: { settings_path: client.configPath } },
+        ),
+      );
+  }
   const project = await verifyProjectLauncher(
     client,
     launcher,

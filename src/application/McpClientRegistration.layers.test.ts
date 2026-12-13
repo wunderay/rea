@@ -434,3 +434,55 @@ it("publishes through the last repeated target layer without copying intervening
     code: "ENOENT",
   });
 });
+
+it.each([
+  {
+    name: "a different origin",
+    lowerUrl: "https://other.invalid/mcp",
+    refused: true,
+  },
+  {
+    name: "the same origin",
+    lowerUrl: "https://fixture.invalid/old",
+    refused: false,
+  },
+])(
+  "pairs lower Kilo authentication with a remote URL only on $name",
+  async ({ lowerUrl, refused }) => {
+    const root = await createTestTempDirectory("rea-registration-layer-auth-");
+    const lower = join(root, "lower", "kilo.json");
+    const target = join(root, "project", "kilo.json");
+    const lowerText = await write(lower, {
+      mcp: {
+        rea: {
+          type: "remote",
+          url: lowerUrl,
+          headers: { Authorization: "fixture-not-a-credential" },
+        },
+      },
+    });
+    const originalTarget = await write(target, { theme: "target" });
+    const url = "https://fixture.invalid/mcp";
+    const result = await registerMcpClientOnHost(
+      clientFor(target, [lower, target]),
+      { transport: "http", url },
+      undefined,
+      resources,
+    );
+    if (refused) {
+      if (result.ok)
+        throw new Error("Expected the inherited headers to be refused");
+      expect(result.error.message).toContain("headers");
+      expect(result.error.message).not.toContain("fixture-not-a-credential");
+      expect(await readFile(target, "utf8")).toBe(originalTarget);
+      return;
+    }
+    expect(result).toMatchObject({ ok: true });
+    expect(
+      effective([lowerText, await readFile(target, "utf8")]),
+    ).toMatchObject({
+      url,
+      headers: { Authorization: "fixture-not-a-credential" },
+    });
+  },
+);

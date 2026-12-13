@@ -94,7 +94,10 @@ authentication, such as headers or OAuth, in the client's own settings. A
 refresh to the same origin keeps those settings; switching from a launcher or
 to a different origin drops authentication members (headers, token variables,
 OAuth and request options) so one server's credentials are never sent to
-another host.
+another host. In clients that merge layered settings field by field, a
+registration is refused when another layer would still give the entry
+authentication written for a different origin; remove it from that layer or
+register a URL on its origin.
 
 Each client gets the remote entry its own documentation describes:
 

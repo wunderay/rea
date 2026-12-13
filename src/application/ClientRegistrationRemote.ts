@@ -146,6 +146,43 @@ export const replaceClientRegistrationRemote = (
 };
 
 /**
+ * Authentication members of the effective entry that another configuration
+ * layer supplies for a different endpoint. A member counts as the entry's own
+ * when the written row carries the same value (the writer already bound it to
+ * the URL's origin) or when a lower layer that selects the same origin carries
+ * it. Anything else, such as headers inherited from a launcher row, from a
+ * lower layer for another host, or from a higher layer, would be sent to the
+ * new URL with credentials meant for someone else.
+ */
+export const foreignRemoteAuthentication = (
+  target: ClientRegistrationTarget,
+  url: string,
+  effective: unknown,
+  written: unknown,
+  inherited: unknown,
+): readonly string[] => {
+  const row = clientConfigurationRecordSchema.safeParse(effective);
+  if (!row.success) return [];
+  const own = clientConfigurationRecordSchema.safeParse(written);
+  const lower = clientConfigurationRecordSchema.safeParse(inherited);
+  const origin = urlOrigin(url);
+  const lowerSameOrigin =
+    lower.success &&
+    origin !== undefined &&
+    urlOrigin(clientRemoteRegistrationUrl(lower.data, target)) === origin;
+  return Object.keys(row.data).filter((key) => {
+    if (!AUTHENTICATION_MEMBER.test(key)) return false;
+    if (
+      own.success &&
+      Object.hasOwn(own.data, key) &&
+      clientConfigurationValuesEqual(own.data[key], row.data[key])
+    )
+      return false;
+    return !(lowerSameOrigin && Object.hasOwn(lower.data, key));
+  });
+};
+
+/**
  * The URL of a remote entry in this client's native remote shape. A row that
  * still names a launcher is not remote, whatever URL members it carries.
  */
