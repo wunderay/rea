@@ -552,8 +552,8 @@ to page typed references to the exact code or data address. Select `references`
 for outgoing instruction references. Rows preserve their original indices and
 provider-reported kind and provenance. `items.state` distinguishes available,
 unavailable, and not-recorded collections; coverage is null in the latter two
-cases. The fixed 1 MiB page projection allowance leaves room for Evidence and
-MCP encoding. An oversized single row remains in the complete parent, which
+cases. The analysis-view page allowance leaves room for Evidence and MCP
+encoding (see [Analysis-view page allowance](limits-and-recovery.md#analysis-view-page-allowance)). An oversized single row remains in the complete parent, which
 can be exported. Page exhaustion describes retained rows, not discovery or
 runtime access.
 

@@ -36,6 +36,8 @@ import { catalogIdentityForToolFamilies } from "../contracts/catalog/catalogIden
 import { parseMcpToolFamilies } from "../config/mcpToolFamilies.js";
 import { parseMcpToolCatalogProfile } from "../config/mcpToolCatalogProfile.js";
 import { createToolResultDelivery } from "./toolResult.js";
+import { parseMcpAnalysisViewPageBytes } from "../config/analysisViewPageBudget.js";
+import { selectAnalysisViewPageBytes } from "../domain/analysisView/analysisViewPageAllowance.js";
 import type { ToolResultDelivery } from "./ToolResultDelivery.js";
 import { parseMcpResponseBudget } from "../config/mcpResponseBudget.js";
 import { parseMcpOutputSchemaProfile } from "../config/mcpOutputSchemaProfile.js";
@@ -178,6 +180,12 @@ export const createServer = (
     host.platform,
   );
   const baseDelivery = selectToolResultDelivery(environment, options.delivery);
+  const pageBytes = parseMcpAnalysisViewPageBytes(
+    environment,
+    baseDelivery.maximumResponseBytes,
+  );
+  if (!pageBytes.ok) throw pageBytes.error;
+  selectAnalysisViewPageBytes(pageBytes.value);
   const noTargetRecovery = scopedNoTargetRecovery(
     session !== undefined,
     advertisedToolFamilies,

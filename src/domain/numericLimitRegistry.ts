@@ -29,6 +29,14 @@ export interface NumericLimitRegistryEntry {
 
 export const NUMERIC_LIMIT_REGISTRY = [
   {
+    name: "REA_ANALYSIS_VIEW_PAGE_BYTES",
+    update_mode: "restart",
+    policy: "restart-only",
+    read: "construction",
+    reason:
+      "Sizes analysis-view pages when the CLI or MCP server is constructed. Without it, MCP pages follow REA_MCP_MAX_RESPONSE_BYTES and CLI pages are unlimited; a larger collection continues on the next page rather than being refused.",
+  },
+  {
     name: "REA_DEBUGGER_MAX_PENDING_COMMANDS",
     update_mode: "restart",
     policy: "restart-only",

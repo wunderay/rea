@@ -82,6 +82,8 @@ import * as applicationModule from "./cli/applicationCommands.js";
 import * as nativeFunctionMatchingModule from "./cli/nativeFunctionMatchingCommands.js";
 
 export { closeCliResources } from "./cli/cliResources.js";
+import { parseCliAnalysisViewPageBytes } from "./config/analysisViewPageBudget.js";
+import { selectAnalysisViewPageBytes } from "./domain/analysisView/analysisViewPageAllowance.js";
 
 const CLI_COMMAND_MODULES: CliCommandModules = {
   setup: setupModule,
@@ -168,8 +170,12 @@ export const createCli = (
   fridaInstrumentation?: FridaInstrumentationPort,
   savedDefaults?: ReadonlySet<string>,
   javascriptAnalysis?: CliJavaScriptAnalysisHost,
-): CliInstance =>
-  createCliShell({
+): CliInstance => {
+  // An invalid override keeps the default allowance here; command
+  // configuration validation reports the setting with its constraint.
+  const pageBytes = parseCliAnalysisViewPageBytes(selectedEnvironment);
+  if (pageBytes.ok) selectAnalysisViewPageBytes(pageBytes.value);
+  return createCliShell({
     selectedEnvironment,
     resultOutput,
     fridaInstrumentation,
@@ -181,6 +187,7 @@ export const createCli = (
       module: CLI_COMMAND_MODULES[id],
     })),
   });
+};
 
 // Direct execution needs a visible failure pointing to the dispatcher. Imports
 // only expose the registry. A normal exit lets piped stderr drain completely.
