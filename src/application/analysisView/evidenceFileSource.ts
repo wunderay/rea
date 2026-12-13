@@ -139,12 +139,11 @@ const listRecordIds = (records: readonly Evidence[]): string => {
 };
 
 /**
- * Budget for projected field-level diagnostics. A malformed file can carry tens
- * of thousands of issues, and projecting all of them pushes the error past the
- * MCP response budget, which then hides the typed file error and its path. Keep
- * the leading issues that fit and say how many were omitted.
+ * Budget for projected field-level diagnostics: as many validator issues as fit
+ * the default 10 MiB MCP response with room for the typed file error and path.
+ * Only issues past that are counted as omitted.
  */
-const EVIDENCE_CONTENT_ISSUE_BUDGET_BYTES = 65_536;
+const EVIDENCE_CONTENT_ISSUE_BUDGET_BYTES = 8 * 1024 * 1024;
 
 const boundedContentIssues = (
   issues: readonly z.core.$ZodIssue[],

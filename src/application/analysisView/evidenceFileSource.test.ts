@@ -351,10 +351,9 @@ it("keeps bundle-selection errors useful when operation labels exceed the reply 
 
 describe("malformed Evidence file diagnostics (#8453)", () => {
   /**
-   * A malformed file can carry tens of thousands of field issues. Projecting all
-   * of them expanded the error past the MCP response budget, which replaced the
-   * typed file error and its path with a transport `resource_constraint`. The
-   * reader now bounds the projected issues and says how many were omitted.
+   * A malformed file can carry tens of thousands of field issues. The reader
+   * projects every issue that fits the default MCP response beside the typed
+   * file error and its path, and counts only the rest as omitted.
    */
   const manyIssues = (count: number): Evidence => {
     const source = structuredClone(analysisViewCaptureEvidence());
@@ -364,7 +363,7 @@ describe("malformed Evidence file diagnostics (#8453)", () => {
     } as unknown as Evidence;
   };
 
-  it("keeps the typed file error and path with bounded diagnostics", async () => {
+  it("keeps the typed file error and path with every diagnostic that fits", async () => {
     const root = await createTestTempDirectory("rea-evidence-many-issues-");
     const path = join(root, "many.json");
     await writeFile(path, JSON.stringify(manyIssues(125_000)));
@@ -375,21 +374,27 @@ describe("malformed Evidence file diagnostics (#8453)", () => {
       reason: "wrong-kind",
       path,
     });
-    const issues = (result.error as { contentIssues?: readonly unknown[] })
-      .contentIssues;
-    expect(issues).toBeDefined();
-    // Bounded: far below the 125,000 source issues, and small enough for the
-    // default MCP response budget.
-    expect(issues?.length ?? 0).toBeLessThan(1_000);
+    const issues = (
+      result.error as { contentIssues?: readonly { message?: string }[] }
+    ).contentIssues;
+    // Far more than the former 64 KiB allowance kept, within 10 MiB.
+    expect(issues?.length ?? 0).toBeGreaterThan(10_000);
     expect(Buffer.byteLength(JSON.stringify(issues), "utf8")).toBeLessThan(
-      1 << 20,
+      10 << 20,
     );
-    expect(issues).toContainEqual(
-      expect.objectContaining({
-        path: [],
-        message: expect.stringContaining("validator issues were omitted"),
-      }),
-    );
+    expect(issues?.at(-1)?.message).toContain("validator issues were omitted");
+  });
+
+  it("projects all of a large issue list that fits the response", async () => {
+    const root = await createTestTempDirectory("rea-evidence-5k-issues-");
+    const path = join(root, "five-thousand.json");
+    await writeFile(path, JSON.stringify(manyIssues(5_000)));
+    const result = await readEvidenceFileSource(path);
+    if (result.ok) throw new Error("expected a rejected file");
+    const issues = (
+      result.error as { contentIssues?: readonly { message?: string }[] }
+    ).contentIssues;
+    expect(issues).toHaveLength(5_000);
   });
 
   it("projects every issue when they fit the budget", async () => {

@@ -1,4 +1,5 @@
 import { viewParentIdentity } from "./viewParentIdentity.js";
+import { z } from "zod";
 import { evtxArchiveSchema } from "../evtxArchive/evtxArchive.js";
 import { ok } from "../result.js";
 import { artifactSummaryViewFields } from "./analysisViewBase.js";
@@ -22,9 +23,37 @@ export const evtxArchiveSummarySchema = evtxArchiveSchema.pick({
   summary: true,
   source_coverage: true,
 });
+/**
+ * Evidence saved before records were paged lists every record and has no
+ * `page`; read it as one complete page.
+ */
+export const storedEvtxArchiveSchema = z.preprocess((value) => {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    Array.isArray(value) ||
+    "page" in value
+  )
+    return value;
+  const record = value as Record<string, unknown>;
+  const returned = Array.isArray(record.events) ? record.events.length : 0;
+  const summary = record.summary as { events?: unknown } | undefined;
+  const total = typeof summary?.events === "number" ? summary.events : returned;
+  return {
+    ...record,
+    page: {
+      offset: 0,
+      limit: Math.max(returned, 1),
+      returned,
+      total,
+      next_offset: null,
+    },
+  };
+}, evtxArchiveSchema);
+
 /** Project retained format facts; the complete collection stays in the parent. */
 export const projectEvtxArchiveView = createSummaryReportProjector(
-  evtxArchiveSchema,
+  storedEvtxArchiveSchema,
   "EvtxArchive Evidence supports the summary view; retrieve the parent Evidence for the complete inventory.",
   (parent, view, report) =>
     ok({

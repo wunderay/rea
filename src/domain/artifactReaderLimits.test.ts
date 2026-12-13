@@ -110,3 +110,14 @@ it("resolves .NET assembly resource counts from the shared setting and keeps his
     resolveArtifactReaderLimits();
   expect(artifactReaderLimitsSchema.parse(recorded)).toEqual(recorded);
 });
+
+it("parses Evidence recorded before the ISO 9660, Deno, wxapkg and tar groups", () => {
+  const {
+    iso9660: _iso,
+    deno: _deno,
+    wxapkg: _wx,
+    tar: _tar,
+    ...earlier
+  } = resolveArtifactReaderLimits(undefined);
+  expect(artifactReaderLimitsSchema.safeParse(earlier).success).toBe(true);
+});

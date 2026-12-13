@@ -624,6 +624,10 @@ export const artifactReaderLimitsSchema =
     dotnet_resources: dotnetResourcesReaderLimitsSchema.exactOptional(),
     zip: zipReaderLimitsSchema.exactOptional(),
     kubernetes_audit_log: kubernetesAuditLogReaderLimitsSchema.exactOptional(),
+    iso9660: iso9660ReaderLimitsSchema.exactOptional(),
+    deno: denoReaderLimitsSchema.exactOptional(),
+    wxapkg: wxapkgReaderLimitsSchema.exactOptional(),
+    tar: tarReaderLimitsSchema.exactOptional(),
   });
 
 /**

@@ -607,3 +607,18 @@ describe("EVTX source fidelity", () => {
     );
   });
 });
+
+describe("Evidence saved before records were paged", () => {
+  it("reads a report without a page as one complete page", async () => {
+    const { storedEvtxArchiveSchema } =
+      await import("../analysisView/evtxArchiveView.js");
+    const { page: _page, ...unpaged } = parseChunk(0, [record(1), record(2)]);
+    expect(storedEvtxArchiveSchema.parse(unpaged).page).toEqual({
+      offset: 0,
+      limit: 2,
+      returned: 2,
+      total: 2,
+      next_offset: null,
+    });
+  });
+});

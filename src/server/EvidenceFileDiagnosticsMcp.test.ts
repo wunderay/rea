@@ -9,13 +9,12 @@ import { createTestTempDirectory } from "../../tests/fixtures/temporaryDirectory
 import { parseMcpToolError } from "../../tests/fixtures/mcpToolError.js";
 
 /**
- * Issue #8453 is about the delivered MCP error, not only the reader's result. On
- * unmodified `main`, a malformed Evidence file with 125,000 invalid `limitations`
- * values returned `resource_constraint` at the MCP response boundary with an
- * original-error reference and no file path, because the reader projected every
- * validator issue before the response budget applied.
+ * Issue #8453 is about the delivered MCP error, not only the reader's result. A
+ * malformed Evidence file with 125,000 invalid `limitations` values keeps its
+ * typed file error and path through inspect_analysis_view, with every
+ * validator issue that fits the default response projected.
  */
-it("delivers a bounded file validation error through inspect_analysis_view", async () => {
+it("delivers file validation issues up to the response through inspect_analysis_view", async () => {
   const root = await createTestTempDirectory("rea-mcp-bounded-issues-");
   const source = analysisViewCaptureEvidence();
   const { client } = await createApplicationMcpHarness();
@@ -39,6 +38,7 @@ it("delivers a bounded file validation error through inspect_analysis_view", asy
     limitations: Array.from({ length: 125_000 }, (_value, index) => index),
   });
   const issues = many.details?.content_issues;
+  expect(Array.isArray(issues) ? issues.length : 0).toBeGreaterThan(10_000);
   expect(issues).toEqual(
     expect.arrayContaining([
       { path: ["limitations", 0], reason: "invalid_type", expected: "string" },
@@ -48,31 +48,13 @@ it("delivers a bounded file validation error through inspect_analysis_view", asy
       }),
     ]),
   );
-  expect(Buffer.byteLength(JSON.stringify(many), "utf8")).toBeLessThan(1 << 20);
 
-  // Projection may run out of work budget while the exact location still fits.
-  const fittingKey = "a".repeat(65_300);
-  const fitting = await inspectFile("fitting-key.json", {
+  const longKeyText = "argument".repeat(10_000);
+  const longKey = await inspectFile("long-key.json", {
     ...source,
-    caller_input_paths: { [fittingKey]: false },
+    caller_input_paths: { [longKeyText]: false },
   });
-  expect(fitting.details?.content_issues).toContainEqual(
-    expect.objectContaining({ path: ["caller_input_paths", fittingKey] }),
+  expect(longKey.details?.content_issues).toContainEqual(
+    expect.objectContaining({ path: ["caller_input_paths", longKeyText] }),
   );
-
-  const longKey = await inspectFile("oversized-key.json", {
-    ...source,
-    caller_input_paths: { ["argument".repeat(10_000)]: false },
-  });
-  expect(longKey.details?.content_issues).toEqual([
-    {
-      path: ["caller_input_paths"],
-      reason: "invalid_value",
-      message: expect.stringContaining("nearest parent"),
-    },
-    expect.objectContaining({
-      path: [],
-      message: expect.stringContaining("1 of 1 validator issues were omitted"),
-    }),
-  ]);
 });
