@@ -208,16 +208,17 @@ cliTest.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
   },
 );
 
-// Numeric coercion admits each spelling within the field's bounds:
-// "0x1" as 1 entry, "1e1" as 10 entries and "0x1000" as 4096 bytes.
+// Hexadecimal and exponent spellings are accepted again within the field's
+// bounds: "0x1" as 1 entry, "1e1" as 10 entries and "0x1000" as 4096 bytes.
 cliTest.for([
-  ["max_entries", "0x1"],
-  ["max_entries", "1e1"],
-  ["max_probe_bytes", "0x1000"],
+  ["max_entries", "0x1", { max_entries: 1 }],
+  ["max_entries", "1e1", { max_entries: 10 }],
+  ["max_probe_bytes", "0x1000", { max_probe_bytes: 4096 }],
 ] as const)(
-  "rejects %s %s as a non-decimal desktop limit",
-  async ([field, value], { cli }) => {
+  "accepts %s %s as a desktop limit",
+  async ([field, value, limits], { cli }) => {
     const root = await createTestTempDirectory("rea-desktop-limit-");
+    await writeFile(join(root, "a.txt"), "a");
     const result = await cli.run({
       arguments: [
         "inspect-desktop-application",
@@ -226,10 +227,9 @@ cliTest.for([
         "--json",
       ],
     });
-    expect(result.exitCode).toBe(1);
-    expect(result.json).toMatchObject({
-      code: "VALIDATION_ERROR",
-      fieldErrors: [expect.objectContaining({ path: field })],
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(parseEvidence(result.json).normalized_result).toMatchObject({
+      coverage: { limits },
     });
   },
 );

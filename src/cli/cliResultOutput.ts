@@ -1,4 +1,3 @@
-import { hasUnpairedSurrogate } from "../kernel/hasUnpairedSurrogate.js";
 import { constants } from "node:buffer";
 import type { Writable } from "node:stream";
 
@@ -31,8 +30,6 @@ import {
   formatCliOutput,
   prepareDelimitedOutput,
   delimitedOutputInputError,
-  containsUnpairedSurrogate,
-  containsUnrepresentableMarkdown,
 } from "./cliOutputFormatter.js";
 import {
   cliEvidencePublicationReceipt,
@@ -598,57 +595,9 @@ export const createCliResultOutput = (
       return true;
     }
     const selected = selection.value;
-    const refuseUnrepresentableText = async (): Promise<true> => {
-      error = projectAnalysisError(
-        retainCliPublicationOnError(
-          new AnalysisInputError(
-            metadata.command,
-            {
-              userMessage:
-                format === "md"
-                  ? "Markdown cannot preserve NUL or unpaired UTF-16 surrogates in rendered output."
-                  : "TOON cannot preserve unpaired UTF-16 surrogates in UTF-8 output.",
-              remediationAction:
-                "Use --format json or --format yaml to retain the exact code units.",
-              ...(completed?.originalFailure === undefined
-                ? {}
-                : {
-                    diagnostics: {
-                      original_failure: completed.originalFailure,
-                    },
-                  }),
-            },
-            [
-              {
-                path: ["--format"],
-                reason: "invalid_value",
-                message: "The selected format cannot preserve this value.",
-              },
-            ],
-          ),
-        ),
-      );
-      const document = presentationFailureDocument(error, metadata);
-      return writeOwnedOutput(() =>
-        writeOutputText(destination, `${formatCliOutput(document, format)}\n`),
-      );
-    };
-    if (
-      format === "md" &&
-      !options.tokenCount &&
-      containsUnrepresentableMarkdown(selected)
-    )
-      return refuseUnrepresentableText();
-    if (format === "toon") {
-      // Scalar strings can be counted or sliced directly. Structured TOON
-      // documents must be representable before the encoder can produce text.
-      const usesRawString =
-        typeof selected === "string" &&
-        !failureReported &&
-        (options.tokenCount ? !options.fullOutput : options.tokenWindow);
-      if (!usesRawString && containsUnpairedSurrogate(selected))
-        return refuseUnrepresentableText();
-    }
+    // Markdown, TOON, CSV and TSV write UTF-8 text: NUL stays as written and
+    // an unpaired UTF-16 surrogate becomes U+FFFD. JSON and YAML keep the
+    // exact code units.
     const filtered =
       (format === "json" || format === "jsonl") &&
       ownsFilteredOutput &&
@@ -754,8 +703,6 @@ export const createCliResultOutput = (
       if (!window.truncated && !options.fullOutput && formatted === "")
         return false;
 
-      if (format === "toon" && hasUnpairedSurrogate(window.text))
-        return refuseUnrepresentableText();
       const outputDocument = options.fullOutput
         ? formatCliOutput(
             {

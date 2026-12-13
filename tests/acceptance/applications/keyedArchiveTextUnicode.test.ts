@@ -13,6 +13,10 @@ import { renderedText } from "../../support/cli/renderedText.js";
 
 afterAll(() => disposeMdItInstance());
 
+/** The text as UTF-8 carries it, with each unpaired surrogate as U+FFFD. */
+const lossyUtf8 = (text: string): string =>
+  Buffer.from(text, "utf8").toString("utf8");
+
 cliTest.for([
   ["high", "probe:\ud800:end"],
   ["low", "probe:\udc00:end"],
@@ -59,28 +63,25 @@ cliTest.for([
         code?: string;
         normalized_result?: { objects: { value?: string }[] };
       };
-      if (label === "high" || label === "low") {
-        expect(output.exitCode).toBe(1);
-        expect(document.code).toBe("invalid_request");
-        expect(output.stdout).toContain("--format json");
-        expect(output.stdout).not.toContain("�");
-      } else {
-        expect(output.exitCode, output.stderr).toBe(0);
-        expect(document.normalized_result?.objects[1]?.value).toBe(value);
-      }
+      // TOON writes an unpaired surrogate lossily, as U+FFFD.
+      expect(output.exitCode, output.stderr).toBe(0);
+      expect(document.normalized_result?.objects[1]?.value).toBe(
+        lossyUtf8(value),
+      );
     }
+    // Markdown writes every value lossily instead of refusing the output.
     const markdown = await run(["--format", "md"]);
-    if (label === "high" || label === "low" || label === "nul") {
-      expect(markdown.exitCode).toBe(1);
-      expect(markdown.stdout).toContain("--format json");
-      expect(markdown.stdout).not.toContain("�");
+    expect(markdown.exitCode, markdown.stderr).toBe(0);
+    if (label === "nul") {
+      expect(markdown.stdout).not.toContain("\u0000");
       return;
     }
-    expect(markdown.exitCode, markdown.stderr).toBe(0);
     const rendered = renderedText(
       parseFragment(renderer.render(markdown.stdout)),
     );
-    expect(rendered).toContain(value);
+    if (label === "high" || label === "low")
+      expect(rendered).toMatch(/probe:.+:end/u);
+    else expect(rendered).toContain(value);
   },
 );
 
@@ -129,12 +130,12 @@ cliTest(
       };
       expect(toonDocument.normalized_result.objects[1]?.class_name).toBe(name);
       const markdown = await run(["--format", "md"]);
+      // Markdown shows NUL visibly instead of refusing the output.
+      expect(markdown.exitCode, markdown.stderr).toBe(0);
       if (label === "nul") {
-        expect(markdown.exitCode).toBe(1);
-        expect(markdown.stdout).toContain("--format json");
+        expect(markdown.stdout).not.toContain("\u0000");
         continue;
       }
-      expect(markdown.exitCode, markdown.stderr).toBe(0);
       const rendered = renderedText(
         parseFragment(renderer.render(markdown.stdout)),
       );

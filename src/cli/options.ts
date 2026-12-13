@@ -3,9 +3,17 @@ import { z } from "zod";
 import { declaredCheckedPattern } from "../domain/schemaConstraints.js";
 import { decimalTokenPattern } from "./decimalTokenPattern.js";
 
-/** Decimal integer argv text. Leading zeros stay decimal; `0x` and exponent spellings do not. */
-const DECIMAL_INTEGER_TOKEN = /^[0-9]+$/u;
-const DECIMAL_INTEGER_MESSAGE = "Expected a decimal integer";
+/**
+ * Integer argv text in every spelling `Number()` reads as a non-negative
+ * number: decimal digits (leading zeros stay decimal), `0x`, `0o` and `0b`
+ * prefixes, and exponent forms such as `1e3`. The domain field still owns
+ * integrality and bounds.
+ */
+const ALTERNATE_INTEGER_PATTERN =
+  "^(?:0[xX][0-9a-fA-F]+|0[oO][0-7]+|0[bB][01]+|[0-9]+\\.[0-9]*(?:[eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+)$";
+const INTEGER_TOKEN = new RegExp(`^[0-9]+$|${ALTERNATE_INTEGER_PATTERN}`, "u");
+const DECIMAL_INTEGER_MESSAGE =
+  "Expected an integer (decimal, 0x hexadecimal, 0o, 0b or exponent form)";
 
 type DecimalWrapper =
   | { readonly kind: "default"; readonly value: number | null }
@@ -31,7 +39,10 @@ const literalTokenGrammar = (
 ): { readonly pattern: RegExp; readonly message: string } => {
   const members = [...domain.values];
   return {
-    pattern: new RegExp(`^0*(?:${members.join("|")})$`, "u"),
+    pattern: new RegExp(
+      `^0*(?:${members.join("|")})$|${ALTERNATE_INTEGER_PATTERN}`,
+      "u",
+    ),
     message: `Expected one of ${members.join(", ")}`,
   };
 };
@@ -39,8 +50,11 @@ const literalTokenGrammar = (
 const tokenGrammar = (domain: NumericCore) => {
   if (domain instanceof z.ZodNumber)
     return declaredCheckedPattern(
-      z.string().regex(DECIMAL_INTEGER_TOKEN, DECIMAL_INTEGER_MESSAGE),
-      new RegExp(decimalTokenPattern(domain), "u"),
+      z.string().regex(INTEGER_TOKEN, DECIMAL_INTEGER_MESSAGE),
+      new RegExp(
+        `${decimalTokenPattern(domain)}|${ALTERNATE_INTEGER_PATTERN}`,
+        "u",
+      ),
     );
   const { pattern, message } = literalTokenGrammar(domain);
   return z.string().regex(pattern, message);

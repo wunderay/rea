@@ -6,8 +6,11 @@ import { describe, expect } from "vitest";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { cliTest, type CliResult } from "../../support/cli/cliFixture.js";
 
-// Numeric coercion reads each of these as 16 (or 10 for "1e1").
-const NON_DECIMAL_TEXT = ["0x10", "0b10000", "1e1", "+16", "16.0", " 16"];
+// Hexadecimal, binary, exponent and integral-fraction spellings are accepted
+// again as their integer values (16, or 10 for "1e1").
+const ACCEPTED_SPELLINGS = ["0x10", "0b10000", "1e1", "16.0"];
+// Signed and padded text is still refused.
+const MALFORMED_TEXT = ["+16", " 16"];
 
 const nativeUi = (...flags: string[]): string[] => [
   "observe-native-ui",
@@ -45,27 +48,38 @@ const expectPastValidation = (result: CliResult): void => {
 };
 
 describe("utility command integer options", () => {
-  // The options share one parser, so one takes every malformed spelling.
-  for (const [flag, field, values] of [
-    ["--pid", "pid", NON_DECIMAL_TEXT],
-    ["--window-id", "windowId", ["0x10"]],
-    ["--max-nodes", "maxNodes", ["0x10"]],
-    ["--native-ui-deadline-ms", "nativeUiDeadlineMs", ["0x10"]],
+  // The options share one parser, so one takes every spelling.
+  cliTest.for(MALFORMED_TEXT)(
+    "rejects %j as a native UI --pid value",
+    async (value, { cli }) => {
+      // A later flag replaces the decimal --pid default.
+      const result = await cli.run({
+        arguments: [...nativeUi(`--pid=${value}`), "--json"],
+      });
+
+      expectFieldRefusal(result, "pid");
+    },
+  );
+
+  for (const [flag, values] of [
+    ["--pid", ACCEPTED_SPELLINGS],
+    ["--window-id", ["0x10"]],
+    ["--max-nodes", ["0x10"]],
+    ["--native-ui-deadline-ms", ["0x10"]],
   ] as const) {
     cliTest.for(values)(
-      `rejects %j as a native UI ${flag} value`,
+      `accepts %j as a native UI ${flag} value`,
       async (value, { cli }) => {
-        // A later flag replaces the decimal --pid/--window-id defaults.
         const result = await cli.run({
           arguments: [...nativeUi(`${flag}=${value}`), "--json"],
         });
 
-        expectFieldRefusal(result, field);
+        expectPastValidation(result);
       },
     );
   }
 
-  cliTest('rejects "0x10" as a native command timeout', async ({ cli }) => {
+  cliTest('accepts "0x10" as a native command timeout', async ({ cli }) => {
     const result = await cli.run({
       arguments: [
         "inspect-plist",
@@ -75,7 +89,7 @@ describe("utility command integer options", () => {
       ],
     });
 
-    expectFieldRefusal(result, "nativeCommandTimeoutMs");
+    expectPastValidation(result);
   });
 
   cliTest(

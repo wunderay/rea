@@ -57,21 +57,25 @@ selects the working directory; use an explicit `.` when selecting that directory
 is supported by the command.
 
 Command options use the kebab-case spelling that `rea <command> --help`
-lists, such as `--max-rows`. The camelCase spelling of an option, such as
-`--maxRows`, fails with `PARSE_ERROR` and names the documented flag:
-`Unknown flag: --maxRows. Did you mean --max-rows?` Other unknown flags,
-missing flag values and surplus positional arguments also fail with
-`PARSE_ERROR` before the command runs.
+lists, such as `--max-rows`. The camelCase spelling (`--maxRows`) and the
+underscore spelling (`--max_rows`) of an option are accepted as aliases, and
+`--evidence-bundle` is accepted for `--evidence_output`. Boolean values may be
+written as `true`/`false`, `yes`/`no`, `on`/`off` or `1`/`0`. Unknown flags,
+missing flag values and surplus positional arguments fail with `PARSE_ERROR`
+before the command runs.
 
 An option shown as `<array>` in help takes one value per flag: repeat the
 flag for each value, as in `--allowed-origins https://example.com
 --allowed-origins https://example.org`. A JSON array string counts as one
 value, not several.
 
-For a numeric option whose `--schema` also accepts decimal strings, the string
-branch carries the same numeric range as the integer branch, so a client that
-validates raw argv text rejects out-of-range tokens. Leading zeros remain
-decimal: `--row-limit=0001` means one row, while `--row-limit=0` is invalid. A
+Numeric options accept decimal digits and the other spellings `Number()`
+reads: `0x`, `0o` and `0b` prefixes, decimal fractions such as `4.0`, and
+exponent forms such as `1e3`. The field's own integer and range rules still
+apply. For a numeric option whose `--schema` also accepts strings, the decimal
+string branch carries the same numeric range as the integer branch. Leading
+zeros remain decimal: `--row-limit=0001` means one row, while `--row-limit=0`
+is invalid. A
 lower bound is still published when the option has no upper bound, so only the
 ceiling stays open. Refinements that are not a range, such as requiring a
 power-of-two entropy block size, stay parser-only.
@@ -1610,8 +1614,8 @@ user permissions; consult the chosen guide for host requirements and effects.
 ## Start the MCP server
 
 Start REA's MCP server with `rea mcp` (or `rea --mcp`). The per-command
-`rea <command> --mcp` form returns `MCP_MODE_REMOVED` and points to
-`rea mcp`.
+`rea <command> --mcp` form also starts the stdio MCP server, which serves that
+command's tool among all the others.
 
 ## Serve MCP over streamable HTTP
 
@@ -1914,10 +1918,9 @@ A document can exceed the runtime's string limit when each encoded line fits.
 Staging limits the encoded text kept in memory. The TOON encoder still
 normalizes the input tree before yielding lines, so working memory also
 depends on the size of the input and the longest encoded line.
-Token counting and token windows require a complete formatted string. For structured
-TOON output, every selected key and string must contain well-formed UTF-16,
-including values outside the requested token window. Use `--filter-output` to
-select a representable field, or JSON or YAML to retain unpaired surrogates.
+Token counting and token windows require a complete formatted string. TOON
+writes UTF-8, so an unpaired UTF-16 surrogate in a selected key or string is
+written as U+FFFD; use JSON or YAML to retain unpaired surrogates.
 Use `--json` to stream the result without TOON staging or to save it for a
 JSON consumer. Valued output flags (`--format`, `--filter-output`,
 `--token-limit`, `--token-offset`) accept `--flag value` or `--flag=value`; a
@@ -1939,9 +1942,9 @@ values instead of replacing them with an object label. Table widths are measured
 iteratively, so an admitted row page is not limited by the JavaScript function
 argument count.
 
-Markdown refuses selected NUL characters and unpaired UTF-16 surrogates because
-renderers or UTF-8 output would substitute them. TOON refuses selected unpaired
-surrogates for the same UTF-8 reason. Use JSON or YAML to retain those values.
+Markdown and TOON write NUL characters as they are and unpaired UTF-16
+surrogates as U+FFFD, because the output is UTF-8; renderers may substitute
+NUL. Use JSON or YAML to retain those values exactly.
 An authored replacement character and valid supplementary characters are not
 treated as malformed.
 
@@ -1968,7 +1971,7 @@ Values are emitted as UTF-8 without Unicode normalization. Missing and `null`
 cells are empty; booleans and finite numbers use their ordinary text forms.
 String cells and headers that begin with spreadsheet formula syntax are refused
 with a structured error; unpaired surrogates in selected cells or headers are
-also refused. JSON retains those values unchanged.
+written as U+FFFD. JSON retains those values unchanged.
 
 Delimited output does not flatten nested Evidence or nested field values.
 It returns a structured error and a nonzero status if the filter does not
@@ -1987,8 +1990,8 @@ Selected own JSON members, including `__proto__`, remain ordinary output data.
 Array selectors retain an array result: `rows[0].name` selects the first row,
 and `rows[-1].name` selects the last. A slice excludes its end index;
 `rows[1,]` selects from the second row onward, `rows[,2]` selects the first two,
-and `rows[]` selects every row. `[index]` requires a finite integer. An index
-outside the array selects no rows.
+and `rows[]` selects every row. A fractional `[index]` selects the row at its
+integer part. An index outside the array selects no rows.
 
 Sibling array slices that select different fields are combined by original row
 index and emitted in source order, regardless of selector order. Selecting a

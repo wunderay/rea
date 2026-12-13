@@ -311,8 +311,8 @@ cliTest(
     expect(conflicting.exitCode).toBe(1);
     expect(conflicting.json).toMatchObject({ code: "invalid_request" });
 
-    // Both capture readers share the field. Numeric coercion would read
-    // "0x1" as a 1 ms capture deadline.
+    // Both capture readers share the field, and hex spellings are read
+    // again: "0x1" is a 1 ms capture deadline.
     for (const command of [
       ["environment-build", har, "--dry-run"],
       ["inspect-web-network-capture", har, "har"],
@@ -321,10 +321,7 @@ cliTest(
         arguments: [...command, "--capture-timeout-ms=0x1", "--json"],
       });
       expect(hexDeadline.exitCode).toBe(1);
-      expect(hexDeadline.json).toMatchObject({
-        code: "VALIDATION_ERROR",
-        fieldErrors: [expect.objectContaining({ path: "captureTimeoutMs" })],
-      });
+      expect(hexDeadline.json).toMatchObject({ code: "provider_timeout" });
     }
 
     const noDirectory = await cli.run({

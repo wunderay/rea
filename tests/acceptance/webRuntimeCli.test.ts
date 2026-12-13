@@ -86,9 +86,10 @@ it("advertises the canonical observation duration bounds through the compiled CL
     ],
   });
   const validate = new Ajv2020({ strict: false }).compile(observationMs);
-  for (const token of ["1", "010000", "2147483647"])
+  // Hex spellings are accepted again; the field still owns the range.
+  for (const token of ["1", "010000", "2147483647", "0x10"])
     expect(validate(token), token).toBe(true);
-  for (const token of ["0", "2147483648", "0x10"])
+  for (const token of ["0", "2147483648"])
     expect(validate(token), token).toBe(false);
 });
 

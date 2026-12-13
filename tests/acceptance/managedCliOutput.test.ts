@@ -173,8 +173,13 @@ cliTest(
       "--max-snapshot-bytes",
       "--max-metadata-representation-bytes",
     ]) {
-      const malformed = await cli.run({
+      // Integral exponent spellings such as 1e3 are read as 1000 again.
+      const exponent = await cli.run({
         arguments: [...command, flag, "1e3", "--json"],
+      });
+      expect(exponent.json).not.toMatchObject({ code: "VALIDATION_ERROR" });
+      const malformed = await cli.run({
+        arguments: [...command, flag, "1.5", "--json"],
       });
       expect(malformed.exitCode).toBe(1);
       expect(malformed.json).toMatchObject({ code: "VALIDATION_ERROR" });

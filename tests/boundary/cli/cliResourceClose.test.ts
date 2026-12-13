@@ -54,7 +54,7 @@ it.each([
   },
 );
 
-it("asks the registration host to exit once when a refused client cannot be rendered", async () => {
+it("asks the registration host to exit once when a refused client is rendered lossily", async () => {
   await closeCliResources();
   const home = await createTestTempDirectory("rea-cli-registration-exit-");
   const cli = createCli(await registrationEnvironment(home));
@@ -85,10 +85,8 @@ it("asks the registration host to exit once when a refused client cannot be rend
       },
     );
     expect(exits).toEqual([1]);
-    expect(output.join("")).toContain(
-      "Markdown cannot preserve NUL or unpaired UTF-16 surrogates",
-    );
-    expect(output.join("")).toContain("Use --format json or --format yaml");
+    expect(output.join("")).toContain("VALIDATION_ERROR");
+    expect(output.join("")).toContain("Unknown MCP client fixture-");
   } finally {
     process.exitCode = previousExitCode;
     await closeCliResources();

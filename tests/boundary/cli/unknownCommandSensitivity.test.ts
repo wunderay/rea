@@ -209,7 +209,7 @@ cliTest.skipIf(HOST_PLATFORM.platform === "win32")(
 cliTest.skipIf(HOST_PLATFORM.platform === "win32").for([
   { arguments_: ["missing-fixture"], code: "COMMAND_NOT_FOUND" },
   { arguments_: ["missing-fixture", "--schema"], code: "COMMAND_NOT_FOUND" },
-  { arguments_: ["inspect-artifact", "--mcp"], code: "MCP_MODE_REMOVED" },
+  { arguments_: ["mcp", "add", "--mcp"], code: "MCP_MODE_REMOVED" },
   { arguments_: ["mcp", "missing-fixture"], code: "COMMAND_NOT_FOUND" },
 ])(
   "keeps a structured terminal diagnostic for filtered discovery ($arguments_)",

@@ -77,9 +77,9 @@ cliTest(
       anyOf: [{ type: "integer", minimum: 0 }, { type: "string" }],
     });
     const validate = new Ajv2020({ strict: false }).compile(observationMs);
-    for (const token of ["0", "0500", "9007199254740991"])
+    for (const token of ["0", "0500", "9007199254740991", "0x10"])
       expect(validate(token), token).toBe(true);
-    for (const token of ["9007199254740992", "0x10"])
+    for (const token of ["9007199254740992"])
       expect(validate(token), token).toBe(false);
   },
 );

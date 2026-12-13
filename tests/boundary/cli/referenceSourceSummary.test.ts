@@ -176,11 +176,7 @@ describe("compiled historical-source summary input boundaries", () => {
       " ",
       "\t",
       "1\n",
-      "0x1",
-      "0b1",
-      "1e0",
       "+1",
-      "1.0",
       "-0",
       "-1",
       "1.5",
@@ -215,6 +211,32 @@ describe("compiled historical-source summary input boundaries", () => {
       expect(result.stdout).not.toContain("HistoricalSourceGraph");
       expect(result.stdout).not.toContain("HistoricalSourceSummary");
     });
+  }
+
+  // Hexadecimal, binary, exponent and integral-fraction spellings are
+  // accepted again as an outline depth of 1.
+  for (const value of ["0x1", "0b1", "1e0", "1.0"]) {
+    cliTest(
+      `accepts ${JSON.stringify(value)} as an outline depth`,
+      async ({ cli }) => {
+        const root = await createTestTempDirectory(
+          "rea-reference-summary-input-",
+        );
+        const result = await cli.run({
+          arguments: [
+            "import-reference-source",
+            root,
+            "--detail",
+            "summary",
+            "--outline-depth",
+            value,
+            "--json",
+          ],
+          cwd: root,
+        });
+        expect(result.json).not.toMatchObject({ code: "VALIDATION_ERROR" });
+      },
+    );
   }
 
   for (const options of [

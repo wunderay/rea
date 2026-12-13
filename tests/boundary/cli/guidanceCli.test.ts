@@ -75,10 +75,12 @@ it("reports no matches and rejects invalid CLI inputs", async () => {
   });
   const empty = await run(["guidance", "--query", "   "]);
   expect(empty.exitCode).not.toBe(0);
-  // Numeric coercion would read "0x2" as a two-match page.
+  // Hexadecimal spellings are accepted again: "0x2" reads as a two-match page.
   const hexLimit = await run(["guidance", "--query", "module", "--limit=0x2"]);
-  expect(hexLimit.exitCode).not.toBe(0);
-  expect(JSON.parse(hexLimit.stdout)).toMatchObject({
+  expect(hexLimit.exitCode).toBe(0);
+  const wordLimit = await run(["guidance", "--query", "module", "--limit=two"]);
+  expect(wordLimit.exitCode).not.toBe(0);
+  expect(JSON.parse(wordLimit.stdout)).toMatchObject({
     code: "VALIDATION_ERROR",
     fieldErrors: [expect.objectContaining({ path: "limit" })],
   });

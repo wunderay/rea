@@ -194,7 +194,7 @@ it("validates every dry-run literal before lossy coercion while retaining bare a
       return options;
     },
   });
-  for (const literal of ["", "abc", "1", "True", "ab\ncd"]) {
+  for (const literal of ["", "abc", "ab\ncd"]) {
     const result = await serve(cli, [
       "setup",
       `--dry-run=${literal}`,
@@ -208,7 +208,10 @@ it("validates every dry-run literal before lossy coercion while retaining bare a
     });
   }
   expect({ runs, defaults }).toEqual({ runs: 0, defaults: 0 });
+  // Earlier boolean spellings are read again.
   for (const [tokens, expected] of [
+    [["--dry-run=1"], true],
+    [["--dry-run=True"], true],
     [["--dry-run"], true],
     [["--dry-run=false"], false],
     [["--no-dry-run"], false],
@@ -218,7 +221,7 @@ it("validates every dry-run literal before lossy coercion while retaining bare a
     expect(result.exitCode, result.stdout).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ dryRun: expected });
   }
-  expect({ runs, defaults }).toEqual({ runs: 4, defaults: 4 });
+  expect({ runs, defaults }).toEqual({ runs: 6, defaults: 6 });
 });
 
 it("keeps flag-shaped option data untouched while validating only bound dry-run values", async () => {

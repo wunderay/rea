@@ -1,4 +1,3 @@
-import { hasUnpairedSurrogate } from "../kernel/hasUnpairedSurrogate.js";
 /*
  * The TOON, JSON, YAML and JSON Lines encodings and the Markdown layout are
  * adapted from Incur's Formatter.
@@ -43,53 +42,41 @@ export interface CliDelimitedOutputOptions {
 
 type DelimitedScalar = string | number | boolean | null | undefined;
 
-/** Check selected output, including keys, before using a non-JSON text format. */
-export const containsUnpairedSurrogate = (value: unknown): boolean => {
-  return containsText(value, hasUnpairedSurrogate);
-};
+// In a Unicode regular expression a surrogate class matches only an unpaired
+// code unit; a valid pair is one code point.
+const UNPAIRED_SURROGATE = /[\uD800-\uDFFF]/gu;
 
-/** Markdown renderers replace NUL as well as UTF-8-invalid code units. */
-export const containsUnrepresentableMarkdown = (value: unknown): boolean =>
-  containsText(
-    value,
-    (text) => text.includes("\u0000") || hasUnpairedSurrogate(text),
-  );
+const wellFormedText = (text: string): string =>
+  text.replace(UNPAIRED_SURROGATE, "\uFFFD");
 
-const containsText = (
-  value: unknown,
-  predicate: (text: string) => boolean,
-): boolean => {
-  const pending: Iterator<unknown>[] = [[value][Symbol.iterator]()];
-  const seen = new WeakSet<object>();
-  while (pending.length > 0) {
-    const next = pending.at(-1)!.next();
-    if (next.done === true) {
-      pending.pop();
-      continue;
-    }
-    const current: unknown = next.value;
-    if (typeof current === "string") {
-      if (predicate(current)) return true;
-      continue;
-    }
-    if (typeof current !== "object" || current === null || seen.has(current))
-      continue;
-    seen.add(current);
-    pending.push(outputValues(current));
-  }
-  return false;
-};
-
-function* outputValues(value: object): Generator<unknown> {
+/**
+ * TOON is written as UTF-8 and its encoder refuses unpaired surrogates, so
+ * each one in a key or string becomes U+FFFD. Unchanged values are returned
+ * as they are, without copying.
+ */
+export const wellFormedToonInput = (value: unknown): unknown => {
+  if (typeof value === "string") return wellFormedText(value);
   if (Array.isArray(value)) {
-    yield* value;
-    return;
+    let changed = false;
+    const items = value.map((item: unknown) => {
+      const next = wellFormedToonInput(item);
+      changed ||= next !== item;
+      return next;
+    });
+    return changed ? items : value;
   }
-  for (const key of Object.keys(value)) {
-    yield key;
-    yield (value as Record<string, unknown>)[key];
-  }
-}
+  if (!isRecord(value)) return value;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return value;
+  let changed = false;
+  const entries = Object.entries(value).map(([key, item]) => {
+    const nextKey = wellFormedText(key);
+    const next = wellFormedToonInput(item);
+    changed ||= nextKey !== key || next !== item;
+    return [nextKey, next] as const;
+  });
+  return changed ? Object.fromEntries(entries) : value;
+};
 
 export interface PreparedDelimitedOutput {
   readonly encodedHeaders: readonly string[];
@@ -153,7 +140,9 @@ const formatDocument = (
         ? value.map((item) => stringifyJson(item)).join("\n")
         : stringifyJson(value);
     case "toon":
-      return isScalar(value) ? String(value) : encodeToon(value);
+      return isScalar(value)
+        ? wellFormedText(String(value))
+        : encodeToon(wellFormedToonInput(value));
   }
 };
 
@@ -188,14 +177,6 @@ export const prepareDelimitedOutput = (
 
   const encodedHeaders: string[] = [];
   for (const field of fields) {
-    if (hasUnpairedSurrogate(field))
-      return err(
-        delimitedOutputInputError(
-          ["--columns"],
-          "CSV/TSV cannot preserve unpaired UTF-16 surrogates in UTF-8 output; use JSON.",
-          operation,
-        ),
-      );
     if (isSpreadsheetFormula(field))
       return err(
         delimitedOutputInputError(
@@ -231,14 +212,6 @@ export const prepareDelimitedOutput = (
           delimitedOutputInputError(
             ["--columns", field],
             "CSV/TSV output refuses spreadsheet formula-leading text; JSON retains the exact value.",
-            operation,
-          ),
-        );
-      if (typeof value === "string" && hasUnpairedSurrogate(value))
-        return err(
-          delimitedOutputInputError(
-            ["--columns", field],
-            "CSV/TSV cannot preserve unpaired UTF-16 surrogates in UTF-8 output; use JSON.",
             operation,
           ),
         );

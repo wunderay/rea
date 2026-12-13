@@ -42,7 +42,16 @@ const admitOptions = (
   const options = description.admitDeliveryOptions(values);
   return options.ok ? description.admit(options.value) : options;
 };
-const DECIMAL_TOKEN = /^[0-9]+$/u;
+// Numeric argv text: decimal digits, and again the 0x, 0o and 0b prefixes,
+// decimal fractions and exponent forms. The contract owns integrality.
+const DECIMAL_TOKEN =
+  /^(?:[0-9]+|0[xX][0-9a-fA-F]+|0[oO][0-7]+|0[bB][01]+|[0-9]+\.[0-9]*(?:[eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+)$/u;
+
+/** Commands whose contracts accept a relative path again. */
+const RELATIVE_PATH_CONTRACTS: ReadonlySet<string> = new Set([
+  "inspect-pcap-capture",
+  "instrument-with-frida",
+]);
 
 const cli = createCli({});
 const registered = new Map<string, CliCommandEntry["definition"]>();
@@ -547,17 +556,18 @@ describe("CLI commands projected from tool contracts", () => {
 
   it.each(each)(
     "%s admits exactly what its contract admits",
-    (_command, description) => {
+    (command, description) => {
       const mismatches: string[] = [];
       for (const parameter of description.parameters) {
         const cliField = registeredField(description, parameter);
         const contractField = suppliedField(description, parameter);
         if (parameter.callerPath) {
           // Only the absolute-path rule is relaxed, and only by resolution.
+          // A contract that takes a relative path again admits it as well.
           const spelled = (path: string) =>
             parameter.repeatable ? [path] : path;
           expect(admits(contractField, spelled("rel/x")), parameter.field).toBe(
-            false,
+            RELATIVE_PATH_CONTRACTS.has(command),
           );
           expect(
             admits(contractField, spelled(absoluteCallerPath("rel/x"))),
@@ -671,8 +681,10 @@ describe("Registration refusals of contract commands", () => {
     const schema = parameter!.schema;
     expect(parameter!.repeatable).toBe(true);
     expect(schema.parse(["0", "7"])).toEqual([0, 7]);
+    // Hexadecimal tokens are read as their integer value again.
+    expect(schema.parse(["0x1"])).toEqual([1]);
     expect(schema.parse(undefined)).toBeUndefined();
-    for (const refused of [["0x1"], ["-1"], [], ["1", "2", "3"]])
+    for (const refused of [["-1"], [], ["1", "2", "3"]])
       expect(schema.safeParse(refused).success, String(refused)).toBe(false);
   });
 

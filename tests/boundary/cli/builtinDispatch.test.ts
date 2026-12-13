@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { z } from "zod";
 import { estimateTokenCount } from "tokenx";
 
+import { classifyCliEntrypoint } from "../../../src/cliBuiltinArguments.js";
 import { registerCliCommand } from "../../../src/cli/commandRegistry.js";
 import { createCliShell } from "../../../src/cli/cliShell.js";
 import { renderFailure } from "../../../src/cli/outputEnvelope.js";
@@ -70,26 +71,45 @@ it("preserves a consumed output value instead of treating it as an MCP flag", as
   expect(JSON.parse(reply.stdout)).toBe("preserved");
 });
 
-cliTest("refuses per-command MCP through the public CLI", async ({ cli }) => {
-  for (const arguments_ of [
-    ["doctor", "--mcp", "--json"],
-    ["mcp", "doctor", "--mcp", "--json"],
-    ["--mcp", "extra", "--json"],
-  ]) {
-    const reply = await cli.run({ arguments: arguments_ });
-    expect(reply.exitCode, JSON.stringify(arguments_)).toBe(1);
-    expect(reply.json).toMatchObject({
-      code: "MCP_MODE_REMOVED",
-      cta: { commands: [{ command: "rea mcp" }] },
-    });
-  }
+it.for([
+  ["doctor", "--mcp"],
+  ["doctor", "--mcp", "--json"],
+  ["analyze-javascript-application", "--mcp"],
+])("starts the stdio MCP server for per-command %j", (arguments_) => {
+  expect(classifyCliEntrypoint(arguments_, {})).toEqual({ kind: "mcp-stdio" });
 });
+
+it.for([
+  ["fixture", "--value=--mcp"],
+  ["fixture", "--filter-output", "--mcp"],
+  ["mcp", "add", "--mcp"],
+])("keeps %j on the CLI entry", (arguments_) => {
+  expect(classifyCliEntrypoint(arguments_, {})).toEqual({ kind: "cli" });
+});
+
+cliTest(
+  "refuses MCP flags that select no command through the public CLI",
+  async ({ cli }) => {
+    for (const arguments_ of [
+      ["mcp", "add", "--mcp", "--json"],
+      ["mcp", "doctor", "--mcp", "--json"],
+      ["--mcp", "extra", "--json"],
+    ]) {
+      const reply = await cli.run({ arguments: arguments_ });
+      expect(reply.exitCode, JSON.stringify(arguments_)).toBe(1);
+      expect(reply.json).toMatchObject({
+        code: "MCP_MODE_REMOVED",
+        cta: { commands: [{ command: "rea mcp" }] },
+      });
+    }
+  },
+);
 
 cliTest.skipIf(process.platform === "win32")(
   "keeps retired MCP diagnostics useful on a terminal",
   async ({ cli }) => {
     const reply = await cli.run({
-      arguments: ["doctor", "--mcp"],
+      arguments: ["mcp", "add", "--mcp"],
       terminal: true,
     });
     expect(reply.exitCode).toBe(1);
@@ -127,13 +147,13 @@ cliTest.skipIf(process.platform === "win32")(
   "applies token controls to terminal MCP refusals",
   async ({ cli }) => {
     const count = await cli.run({
-      arguments: ["doctor", "--mcp", "--token-count"],
+      arguments: ["mcp", "add", "--mcp", "--token-count"],
       terminal: true,
     });
     expect(count.exitCode).toBe(1);
     expect(count.stdout.trim()).toMatch(/^\d+$/u);
     const window = await cli.run({
-      arguments: ["doctor", "--mcp", "--token-limit", "0"],
+      arguments: ["mcp", "add", "--mcp", "--token-limit", "0"],
       terminal: true,
     });
     expect(window.exitCode).toBe(1);
@@ -149,7 +169,8 @@ cliTest(
     const run = (declarations: readonly string[]) =>
       cli.run({
         arguments: [
-          "analyze-javascript-application",
+          "mcp",
+          "add",
           "--mcp",
           ...declarations,
           "--token-limit",

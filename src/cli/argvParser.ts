@@ -13,8 +13,9 @@ import { isNumericCore } from "./options.js";
  * REA's argv parser for one command: binds tokens to the command's
  * positionals and options, then validates them with the command's schemas.
  * The documented spelling is `--kebab-case` except for `--evidence_output`.
- * Previously accepted underscore flags remain aliases. Other known spelling
- * variants are refused with the documented flag as a suggestion.
+ * Previously accepted spellings remain aliases: underscore flags, the
+ * camelCase schema key and `--evidence-bundle` for `--evidence_output`.
+ * Other kebab, underscore or camel variants of a known option bind to it.
  * A boolean option is set by its
  * bare flag and cleared by `--no-<flag>`; `--flag=value` and `--flag value`
  * both bind a value. An invalid boolean or number literal stays bound when
@@ -43,15 +44,6 @@ export interface CliFieldError {
  */
 export type CliArgvFailure =
   | { readonly kind: "parse"; readonly message: string }
-  | {
-      /** An unsupported spelling of a known option. */
-      readonly kind: "flag_spelling";
-      readonly message: string;
-      /** The refused token's flag, such as `--maxRows` or `--no-dryRun`. */
-      readonly flag: string;
-      /** The documented spelling of the same flag, such as `--max-rows`. */
-      readonly documented: string;
-    }
   | { readonly kind: "surplus"; readonly message: string }
   | { readonly kind: "dry_run"; readonly message: string }
   | {
@@ -109,14 +101,20 @@ const isArray = (schema: z.ZodObject | undefined, name: string): boolean => {
  * Text that is not a literal of the declared type stays text, so the schema
  * reports it instead of it silently becoming `false` or `0`.
  */
+const TRUE_SPELLINGS = new Set(["true", "yes", "on", "1"]);
+const FALSE_SPELLINGS = new Set(["false", "no", "off", "0"]);
+
 const coerce = (value: unknown, schema: z.ZodObject, name: string): unknown => {
   const field = fieldOf(schema, name);
   if (field === undefined || typeof value !== "string") return value;
   const type = declaredOptionType(field);
   if (type instanceof z.ZodNumber)
     return value.trim() === "" ? value : Number(value);
-  if (type instanceof z.ZodBoolean)
-    return value === "true" ? true : value === "false" ? false : value;
+  if (type instanceof z.ZodBoolean) {
+    const spelled = value.toLowerCase();
+    if (TRUE_SPELLINGS.has(spelled)) return true;
+    if (FALSE_SPELLINGS.has(spelled)) return false;
+  }
   return value;
 };
 
@@ -186,24 +184,14 @@ export const validateCliInputs = (
 const stringField = (issue: object, key: string): string =>
   (Reflect.get(issue, key) as string | undefined) ?? "";
 
-/** Refuse an unknown flag and suggest a known spelling when available. */
-const unknownFlagFailure = (
+/** Bind a known option under any of its spellings. */
+const resolveOptionKey = (
   flags: ReadonlyMap<string, string>,
-  prefix: "--" | "--no-",
   raw: string,
-): Result<never, CliArgvFailure> => {
-  const flag = `${prefix}${raw}`;
-  const key =
-    flags.get(optionFlagName(raw)) ?? flags.get(raw.replaceAll("-", "_"));
-  if (key === undefined) return parseFailure(`Unknown flag: ${flag}`);
-  const documented = `${prefix}${optionFlagName(key)}`;
-  return err({
-    kind: "flag_spelling",
-    message: `Unknown flag: ${flag}. Did you mean ${documented}?`,
-    flag,
-    documented,
-  });
-};
+): string | undefined =>
+  flags.get(raw) ??
+  flags.get(optionFlagName(raw)) ??
+  flags.get(raw.replaceAll("-", "_"));
 
 /** Bind and validate one command's argv. */
 export const parseCliArgv = (
@@ -212,9 +200,10 @@ export const parseCliArgv = (
 ): Result<CliParsedArgv, CliArgvFailure> => {
   const { args: argsSchema, options: optionsSchema, alias } = schemas;
   const keyOf = optionKeysByFlag(Object.keys(optionsSchema?.shape ?? {}));
-  const optionName = (raw: string): string | undefined => keyOf.get(raw);
+  const optionName = (raw: string): string | undefined =>
+    resolveOptionKey(keyOf, raw);
   const unknownFlag = (prefix: "--" | "--no-", raw: string) =>
-    unknownFlagFailure(keyOf, prefix, raw);
+    parseFailure(`Unknown flag: ${prefix}${raw}`);
   const aliasName = new Map(
     Object.entries(alias ?? {}).map(([name, short]) => [short, name] as const),
   );
@@ -229,7 +218,9 @@ export const parseCliArgv = (
   };
   const set = (name: string, value: string): void => {
     if (name === "dryRun" && isBoolean(optionsSchema, name))
-      invalidDryRun ||= value !== "true" && value !== "false";
+      invalidDryRun ||=
+        !TRUE_SPELLINGS.has(value.toLowerCase()) &&
+        !FALSE_SPELLINGS.has(value.toLowerCase());
     if (isArray(optionsSchema, name)) {
       const existing = options[name];
       if (Array.isArray(existing)) existing.push(value);

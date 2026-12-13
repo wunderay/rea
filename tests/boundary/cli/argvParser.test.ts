@@ -58,13 +58,17 @@ describe("parseCliArgv", () => {
     });
   });
 
-  it("accepts only true and false as inline boolean values", () => {
+  it("accepts true/false, yes/no, on/off and 1/0 as inline boolean values", () => {
     expect(bound(["file", "--yes=true", "--global=false"]).options).toEqual({
       blockSize: 4096,
       global: false,
       yes: true,
     });
-    for (const literal of ["yes", "1", "TRUE", ""])
+    for (const literal of ["yes", "1", "TRUE", "on"])
+      expect(bound(["file", `--yes=${literal}`]).options.yes).toBe(true);
+    for (const literal of ["no", "0", "False", "off"])
+      expect(bound(["file", `--yes=${literal}`]).options.yes).toBe(false);
+    for (const literal of ["maybe", ""])
       expect(failure(["file", `--yes=${literal}`])).toMatchObject({
         kind: "validation",
         fieldErrors: [{ path: "yes", expected: "boolean" }],
@@ -80,14 +84,16 @@ describe("parseCliArgv", () => {
       kind: "validation",
       fieldErrors: [{ path: "yes", code: "invalid_type", expected: "boolean" }],
     };
-    expect(failure(["file", "--yes=1", "--yes"])).toMatchObject(
+    expect(failure(["file", "--yes=maybe", "--yes"])).toMatchObject(
       rejectedBoolean,
     );
-    expect(failure(["file", "--yes=1", "--yes=true"])).toMatchObject(
+    expect(failure(["file", "--yes=maybe", "--yes=true"])).toMatchObject(
       rejectedBoolean,
     );
-    expect(failure(["file", "--yes=1", "-y"])).toMatchObject(rejectedBoolean);
-    expect(failure(["file", "--global=no", "--no-global"])).toMatchObject({
+    expect(failure(["file", "--yes=maybe", "-y"])).toMatchObject(
+      rejectedBoolean,
+    );
+    expect(failure(["file", "--global=nope", "--no-global"])).toMatchObject({
       kind: "validation",
       fieldErrors: [
         { path: "global", code: "invalid_type", expected: "boolean" },
@@ -155,43 +161,49 @@ describe("parseCliArgv", () => {
     });
   });
 
-  it.each(["0x10", "1e3", "-1", "4.0", "abc"])(
-    "names the decimal rule when a decimal option is given %j",
+  it.each([
+    ["0x10", 16],
+    ["0o20", 16],
+    ["0b10000", 16],
+    ["1e3", 1000],
+    ["4.0", 4],
+    ["0010", 10],
+  ])("accepts the integer spelling %j as %d", (value, expected) => {
+    const decimal = {
+      options: z.object({
+        limit: cliDecimalField(z.number().int().nonnegative().optional()),
+      }),
+    };
+    expect(bound([`--limit=${value}`], decimal).options).toEqual({
+      limit: expected,
+    });
+  });
+
+  it.each(["-1", "abc", "0x"])(
+    "names the integer rule when a decimal option is given %j",
     (value) => {
       const decimal = {
         options: z.object({
           limit: cliDecimalField(z.number().int().nonnegative().optional()),
         }),
       };
+      const message =
+        "Expected an integer (decimal, 0x hexadecimal, 0o, 0b or exponent form)";
       expect(failure([`--limit=${value}`], decimal)).toMatchObject({
         kind: "validation",
-        message: "Expected a decimal integer",
-        fieldErrors: [
-          {
-            code: "invalid_union",
-            path: "limit",
-            message: "Expected a decimal integer",
-          },
-        ],
+        message,
+        fieldErrors: [{ code: "invalid_union", path: "limit", message }],
       });
     },
   );
 
   it.each([
-    [["file", "--blockSize", "512"], "--blockSize", "--block-size"],
-    [["file", "--blockSize=512"], "--blockSize", "--block-size"],
-    [["file", "--no-blockSize"], "--no-blockSize", "--no-block-size"],
-  ])(
-    "refuses the schema key spelling %j and names the documented flag",
-    (argv, flag, documented) => {
-      expect(failure(argv)).toEqual({
-        kind: "flag_spelling",
-        message: `Unknown flag: ${flag}. Did you mean ${documented}?`,
-        flag,
-        documented,
-      });
-    },
-  );
+    [["file", "--blockSize", "512"], { blockSize: 512, global: true }],
+    [["file", "--blockSize=512"], { blockSize: 512, global: true }],
+    [["file", "--no-global"], { blockSize: 4096, global: false }],
+  ] as const)("binds the camelCase schema key spelling %j", (argv, options) => {
+    expect(bound(argv).options).toEqual(options);
+  });
 
   it("binds canonical and legacy flags to the same option", () => {
     const selected = {
@@ -221,19 +233,17 @@ describe("parseCliArgv", () => {
     });
   });
 
-  it("suggests the declared flag when a caller swaps separators", () => {
-    expect(failure(["file", "--block_size=256"])).toMatchObject({
-      kind: "flag_spelling",
-      documented: "--block-size",
-    });
-    expect(
-      failure(["--evidence-output", "bundle.json"], {
-        options: z.object({ evidence_output: z.string() }),
-      }),
-    ).toMatchObject({
-      kind: "flag_spelling",
-      documented: "--evidence_output",
-    });
+  it("binds the declared option when a caller swaps separators", () => {
+    expect(bound(["file", "--block_size=256"]).options.blockSize).toBe(256);
+    const evidence = { options: z.object({ evidence_output: z.string() }) };
+    for (const flag of [
+      "--evidence-output",
+      "--evidenceOutput",
+      "--evidence-bundle",
+    ])
+      expect(bound([flag, "bundle.json"], evidence).options).toEqual({
+        evidence_output: "bundle.json",
+      });
   });
 
   it("stacks short aliases when all but the last are booleans", () => {

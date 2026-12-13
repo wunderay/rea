@@ -287,18 +287,23 @@ describe("CLI output filter slice validation", () => {
     arguments: ["providers", "--json", "--filter-output", filter],
   });
 
-  it.each([
-    "providers[",
-    "providers[0,1].name[",
-    "name,providers[",
-    "][,]",
-    "providers],name[0,1]",
-    "providers[0]].name",
-  ])("rejects malformed filter %s during argument validation", (filter) => {
-    expect(
-      outputValidation(["providers", "--json", "--filter-output", filter]),
-    ).toMatchObject({ ok: false, code: "INVALID_OUTPUT_FILTER" });
-  });
+  it.each(["providers[", "providers[0,1].name[", "name,providers["])(
+    "rejects malformed filter %s during argument validation",
+    (filter) => {
+      expect(
+        outputValidation(["providers", "--json", "--filter-output", filter]),
+      ).toMatchObject({ ok: false, code: "INVALID_OUTPUT_FILTER" });
+    },
+  );
+
+  it.each(["][,]", "providers],name[0,1]", "providers[0]].name"])(
+    "admits an unmatched closing bracket in filter %s as key text",
+    (filter) => {
+      expect(
+        outputValidation(["providers", "--json", "--filter-output", filter]),
+      ).toEqual({ ok: true });
+    },
+  );
 
   it("validates the effective filter and gives malformed output values precedence", () => {
     for (const arguments_ of [
@@ -344,14 +349,6 @@ describe("CLI output filter slice validation", () => {
         expect(result.stdout).toContain("closing ]");
         expect(result.stderr).toBe("");
       }
-      const splitPath = await cli.run({
-        arguments: ["providers", "--json", "--filter-output", "][,]"],
-      });
-      expect(splitPath.exitCode).toBe(1);
-      expect(splitPath.json).toMatchObject({
-        ok: false,
-        error: { code: "INVALID_OUTPUT_FILTER" },
-      });
     },
   );
 
@@ -391,21 +388,23 @@ describe("CLI output filter slice validation", () => {
   );
 
   workspaceCliTest(
-    "rejects non-integer array indices with a CLI filter error",
+    "selects the integer part of a fractional array index",
     async ({ cli }) => {
-      for (const index of ["1.75", "-1.75", "Infinity"]) {
+      const whole = await cli.run(
+        freshProviderFilter("capabilities[1].provider.id"),
+      );
+      expect(whole.exitCode, whole.stderr).toBe(0);
+      for (const index of ["1.75", "1.0"]) {
         const result = await cli.run(
           freshProviderFilter(`capabilities[${index}].provider.id`),
         );
-        expect(result.exitCode).toBe(1);
-        expect(result.json).toMatchObject({
-          ok: false,
-          error: {
-            code: "INVALID_OUTPUT_FILTER",
-            message: expect.stringContaining("finite integer"),
-          },
-        });
+        expect(result.exitCode, result.stderr).toBe(0);
+        expect(result.json).toEqual(whole.json);
       }
+      const outside = await cli.run(
+        freshProviderFilter("capabilities[Infinity].provider.id"),
+      );
+      expect(outside.exitCode, outside.stderr).toBe(0);
     },
   );
 

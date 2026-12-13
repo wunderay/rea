@@ -463,6 +463,15 @@ export const classifyCliEntrypoint = (
     const command = readMcpHttpCommand(arguments_.slice(1));
     if (command !== undefined) return { kind: "mcp-http", command };
   }
+  // The earlier per-command entry `rea <command> --mcp` still starts REA's
+  // stdio MCP server, which serves that command's tool among the others.
+  if (
+    entry !== undefined &&
+    entry !== "mcp" &&
+    !entry.startsWith("-") &&
+    parseCliGlobalArguments(arguments_).flags.has("--mcp")
+  )
+    return { kind: "mcp-stdio" };
   const doctor = productionMcpDoctorArguments(arguments_);
   return doctor === undefined
     ? { kind: "cli" }

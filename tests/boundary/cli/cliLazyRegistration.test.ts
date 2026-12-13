@@ -158,13 +158,19 @@ describe("lazy CLI execution", () => {
       expect(version.exitCode, version.stderr).toBe(0);
       expect(version.stdout).toBe(`${PRODUCT_IDENTITY.packageVersion}\n`);
       expect(version.stderr).not.toContain(COMPLETE_CLI_IMPORT);
-      const retired = await run(["doctor", "--mcp", "--json", "--full-output"]);
+      const retired = await run([
+        "mcp",
+        "add",
+        "--mcp",
+        "--json",
+        "--full-output",
+      ]);
       expect(retired.exitCode, retired.stderr).toBe(1);
       expect(JSON.parse(retired.stdout)).toMatchObject({
         ok: false,
         error: { code: "MCP_MODE_REMOVED" },
         meta: {
-          command: "doctor",
+          command: "mcp",
           cta: { commands: [{ command: "rea mcp" }] },
         },
       });

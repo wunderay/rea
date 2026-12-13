@@ -19,32 +19,27 @@ export type OutputFilterPath = readonly OutputFilterSegment[];
 export interface OutputFilterError {
   readonly kind:
     | "unclosed_slice"
-    | "unexpected_slice_close"
     | "extra_slice_bounds"
-    | "invalid_slice_bound"
-    | "invalid_array_index";
+    | "invalid_slice_bound";
 }
 
-/** Split on commas outside `[...]` and record unmatched closing brackets. */
-const splitPaths = (expression: string) => {
+/** Split on commas outside `[...]`; an empty last path is dropped. */
+const splitPaths = (expression: string): string[] => {
   const paths: string[] = [];
   let current = "";
   let inSlice = false;
-  let unexpectedClose = false;
   for (const character of expression) {
     // parsePath closes a slice at its first ], including legacy doubled [.
+    // A closing ] without an opener stays part of the key text.
     if (character === "[") inSlice = true;
-    else if (character === "]") {
-      unexpectedClose ||= !inSlice;
-      inSlice = false;
-    }
+    else if (character === "]") inSlice = false;
     if (character === "," && !inSlice) {
       paths.push(current);
       current = "";
     } else current += character;
   }
   if (current !== "") paths.push(current);
-  return { paths, unexpectedClose };
+  return paths;
 };
 
 const keySegments = (text: string): OutputFilterSegment[] =>
@@ -78,12 +73,11 @@ const parsePath = (
     const invalidStart = Number.isNaN(start) && !legacyStart;
     const invalidEnd = rawEnd !== undefined && Number.isNaN(end);
     if (invalidStart || invalidEnd) return err({ kind: "invalid_slice_bound" });
+    // A fractional index selects the element at its integer part.
     const isIndex = bounds.length === 1 && rawStart.trim() !== "";
-    if (isIndex && !legacyStart && !Number.isInteger(start))
-      return err({ kind: "invalid_array_index" });
     segments.push(
       isIndex
-        ? { index: start }
+        ? { index: Math.trunc(start) }
         : {
             start,
             end: rawEnd === undefined || rawEnd.trim() === "" ? Infinity : end,
@@ -99,12 +93,11 @@ const parsePath = (
 export const parseOutputFilter = (
   expression: string,
 ): Result<OutputFilterPath[], OutputFilterError> => {
-  const { paths: texts, unexpectedClose } = splitPaths(expression);
   const paths: OutputFilterPath[] = [];
-  for (const text of texts) {
+  for (const text of splitPaths(expression)) {
     const path = parsePath(text);
     if (!path.ok) return path;
     paths.push(path.value);
   }
-  return unexpectedClose ? err({ kind: "unexpected_slice_close" }) : ok(paths);
+  return ok(paths);
 };

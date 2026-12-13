@@ -29,25 +29,26 @@ const writeCaptured = async (
   return { output, capturedText };
 };
 
-it("refuses TOON values or keys that UTF-8 cannot preserve", async () => {
-  for (const value of [{ name: "a\ud800b" }, { ["a\udc00b"]: "value" }]) {
+it("writes unpaired surrogates in TOON values and keys as U+FFFD", async () => {
+  for (const [value, expected] of [
+    [{ name: "a\ud800b" }, { name: "a\ufffdb" }],
+    [{ ["a\udc00b"]: "value" }, { ["a\ufffdb"]: "value" }],
+  ] as const) {
     const { output, capturedText } = await writeCaptured("toon", value);
-    expect(output.error).toMatchObject({ code: "invalid_request" });
-    expect(decode(capturedText())).toMatchObject({
-      code: "invalid_request",
-      remediation: { action: expect.stringContaining("--format json") },
-    });
+    expect(output.error).toBeUndefined();
+    expect(decode(capturedText())).toEqual(expected);
   }
 });
 
 it.each([false, true])(
-  "retains a classified operation failure when TOON cannot encode its diagnostic (token window: %s)",
+  "keeps a classified operation failure whose TOON diagnostic holds a surrogate (token window: %s)",
   async (tokenWindow) => {
     const previousExitCode = process.exitCode;
     try {
       const value = await logCliCommand(silentLogger, "fixture", async () => {
         throw new AnalysisInputError("fixture", { userMessage: "bad \ud800" });
       });
+      const chunks: Buffer[] = [];
       const output = createCliResultOutput(
         parseCliOutputArguments([
           "--format",
@@ -56,7 +57,8 @@ it.each([false, true])(
           ...(tokenWindow ? ["--token-limit", "1000"] : []),
         ]),
         new Writable({
-          write(_chunk, _encoding, done) {
+          write(chunk: Buffer, _encoding, done) {
+            chunks.push(chunk);
             done();
           },
         }),
@@ -68,18 +70,9 @@ it.each([false, true])(
           duration: "1ms",
         }),
       ).toBe(true);
-      expect(output.error).toMatchObject({
-        code: "invalid_request",
-        details: {
-          diagnostics: {
-            original_failure: {
-              code: "invalid_request",
-              category: "invalid_input",
-              retryable: false,
-            },
-          },
-        },
-      });
+      const text = Buffer.concat(chunks).toString("utf8");
+      expect(text).toContain("invalid_request");
+      expect(text).toContain("bad \ufffd");
     } finally {
       process.exitCode = previousExitCode;
     }
@@ -111,9 +104,9 @@ it.each([
   { flags: ["--token-limit", "1000"], selected: { value: "\ud800" } },
   { flags: ["--token-count"], selected: { ["\udc00"]: "value" } },
   { flags: ["--full-output", "--token-limit", "1000"], selected: "\ud800" },
-])("reports a typed TOON refusal for $flags", async ({ flags, selected }) => {
+])("writes TOON lossily for $flags", async ({ flags, selected }) => {
   const { output } = await writeCaptured("toon", selected, ...flags);
-  expect(output.error).toMatchObject({ code: "invalid_request" });
+  expect(output.error).toBeUndefined();
 });
 
 it("shows NUL visibly in Markdown", () => {
@@ -123,15 +116,14 @@ it("shows NUL visibly in Markdown", () => {
 });
 
 it.each(["\ud800", "\u0000"])(
-  "refuses unrepresentable Markdown code units without substituting them",
+  "writes Markdown code units %j without refusing the output",
   async (value) => {
-    const { output, capturedText } = await writeCaptured("md", { value });
-    expect(output.error).toMatchObject({ code: "invalid_request" });
-    expect(capturedText()).not.toContain("�");
+    const { output } = await writeCaptured("md", { value });
+    expect(output.error).toBeUndefined();
   },
 );
 
-it("refuses unrepresentable delimited cells and column names before output", () => {
+it("writes unpaired surrogates in delimited cells and column names", () => {
   for (const [rows, fields] of [
     [[{ x: "\ud800" }], ["x"]],
     [[{ ["\udc00"]: "x" }], ["\udc00"]],
@@ -140,6 +132,6 @@ it("refuses unrepresentable delimited cells and column names before output", () 
       fields,
       metadata: {},
     });
-    expect(result.ok).toBe(false);
+    expect(result.ok).toBe(true);
   }
 });

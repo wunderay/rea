@@ -8,7 +8,8 @@ import { createCli } from "../../../src/cli.js";
 import { cliCommands } from "../../../src/cli/commandRegistry.js";
 import { commandInputJsonSchema } from "../../../src/cli/commandManifests.js";
 
-const NON_DECIMAL = ["0x10", "1e3"] as const;
+/** Earlier integer spellings that `Number()` reads, accepted again on argv. */
+const ALTERNATE_SPELLINGS = ["0x10", "1e3"] as const;
 
 const numericBranches = (schema: unknown): boolean => {
   if (!isRecord(schema)) return false;
@@ -131,7 +132,7 @@ const nonMemberFailures = (
 const PROBE_TOKENS = ["0", "1"] as const;
 
 describe("decimal integer CLI admission", () => {
-  it("rejects 0x10 and 1e3 for every numeric input and keeps an in-range decimal", () => {
+  it("reads 0x10 and 1e3 as numbers on every numeric input and keeps an in-range decimal", () => {
     const cli = createCli({});
     const ajv = new Ajv2020({ strict: false, allErrors: true });
     const failures: string[] = [];
@@ -185,17 +186,21 @@ describe("decimal integer CLI admission", () => {
             );
             continue;
           }
-          for (const token of NON_DECIMAL) {
-            if (validate(token))
-              failures.push(`${label}: advertised schema accepts ${token}`);
-          }
-          for (const token of NON_DECIMAL) {
+          for (const token of ALTERNATE_SPELLINGS) {
+            let parsed: unknown;
             try {
-              read(token);
-              failures.push(`${label}: CLI parser accepts ${token}`);
+              parsed = read(token);
             } catch {
-              // Decimal tokens are the only numeric spelling.
+              // Outside this field's own range or literal set.
+              continue;
             }
+            if (parsed !== Number(token))
+              failures.push(
+                `${label}: CLI parser read ${token} as ${String(parsed)}`,
+              );
+            // The advertisement never rejects a token the parser admits.
+            if (!validate(token))
+              failures.push(`${label}: advertised schema rejects ${token}`);
           }
           const range = bounds(item)[0];
           const candidate =

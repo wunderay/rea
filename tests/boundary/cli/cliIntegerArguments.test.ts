@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { describe, expect } from "vitest";
 
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
-import { cliTest, type CliResult } from "../../support/cli/cliFixture.js";
+import {
+  cliTest,
+  type CliResult,
+  type TestCli,
+} from "../../support/cli/cliFixture.js";
 
 const SESSION_ID = "27d3e3f1-f1e5-49ae-91ec-95af1f343a5a";
 const NON_INTEGER_TEXT = [
@@ -20,6 +24,21 @@ const NON_INTEGER_TEXT = [
   "9007199254740992",
 ];
 const NON_INTEGER_OPTION_TEXT = [...NON_INTEGER_TEXT, "-0"];
+
+/**
+ * Hex, octal, binary, exponent and integral decimal-fraction spellings that
+ * the CLI reads again; the field still owns integrality and range.
+ */
+const EARLIER_SPELLINGS = new Set([
+  "0x1",
+  "0b1",
+  "1e0",
+  "1.0",
+  "0x10",
+  "0x100",
+  "1e1",
+  "1e2",
+]);
 
 /** A readable 256-byte file, so only option parsing can refuse the request. */
 const entropySample = async (): Promise<string> => {
@@ -44,12 +63,47 @@ const expectCliValidationError = (result: CliResult, field: string): void => {
   });
 };
 
+/** The field reports no error, so the spelling was admitted. */
+const expectNoFieldError = (result: CliResult, field: string): void => {
+  const parsed = JSON.parse(result.stdout) as {
+    fieldErrors?: readonly { path?: unknown }[];
+  };
+  expect(
+    (parsed.fieldErrors ?? []).some(({ path }) => String(path).includes(field)),
+    result.stdout,
+  ).toBe(false);
+};
+
+/** Refuse spellings that stay invalid and admit the earlier spellings. */
+const integerSpellings = (
+  values: readonly string[],
+  subject: string,
+  field: string,
+  run: (value: string, cli: TestCli) => Promise<CliResult>,
+): void => {
+  const refused = values.filter((value) => !EARLIER_SPELLINGS.has(value));
+  const admitted = values.filter((value) => EARLIER_SPELLINGS.has(value));
+  if (refused.length > 0)
+    cliTest.for(refused)(`rejects %j as ${subject}`, async (value, { cli }) => {
+      expectCliValidationError(await run(value, cli), field);
+    });
+  if (admitted.length > 0)
+    cliTest.for(admitted)(
+      `accepts the earlier spelling %j as ${subject}`,
+      async (value, { cli }) => {
+        expectNoFieldError(await run(value, cli), field);
+      },
+    );
+};
+
 describe("CLI integer arguments", () => {
   // Run independent processes before retaining the shared validation worker.
-  cliTest.for(NON_INTEGER_OPTION_TEXT)(
-    "rejects %j as an Android method overload index",
-    async (value, { cli }) => {
-      const result = await cli.run({
+  integerSpellings(
+    NON_INTEGER_OPTION_TEXT,
+    "an Android method overload index",
+    "overloadIndex",
+    async (value, cli) =>
+      cli.run({
         arguments: [
           "inspect-android-method",
           "/nonexistent/missing.apk",
@@ -58,10 +112,7 @@ describe("CLI integer arguments", () => {
           `--overload-index=${value}`,
           "--json",
         ],
-      });
-
-      expectCliValidationError(result, "overloadIndex");
-    },
+      }),
   );
 
   cliTest(
@@ -125,10 +176,12 @@ describe("CLI integer arguments", () => {
     },
   );
 
-  cliTest.for(NON_INTEGER_OPTION_TEXT)(
-    "rejects %j as an Android reference overload index",
-    async (value, { cli }) => {
-      const result = await cli.run({
+  integerSpellings(
+    NON_INTEGER_OPTION_TEXT,
+    "an Android reference overload index",
+    "overloadIndex",
+    async (value, cli) => {
+      return cli.run({
         arguments: [
           "trace-android-references",
           "/nonexistent/missing.apk",
@@ -137,26 +190,26 @@ describe("CLI integer arguments", () => {
           "--json",
         ],
       });
-
-      expectCliValidationError(result, "overloadIndex");
     },
   );
 
-  cliTest.for(NON_INTEGER_TEXT)(
-    "rejects %j as a Cutter expected generation",
-    async (value, { cli }) => {
-      const result = await cli.run({
+  integerSpellings(
+    NON_INTEGER_TEXT,
+    "a Cutter expected generation",
+    "expectedGeneration",
+    async (value, cli) => {
+      return cli.run({
         arguments: ["cutter-command", SESSION_ID, value, "pdi", "--json"],
       });
-
-      expectCliValidationError(result, "expectedGeneration");
     },
   );
 
-  cliTest.for(NON_INTEGER_TEXT)(
-    "rejects %j as a web module script index",
-    async (value, { cli }) => {
-      const result = await cli.run({
+  integerSpellings(
+    NON_INTEGER_TEXT,
+    "a web module script index",
+    "scriptIndex",
+    async (value, cli) => {
+      return cli.run({
         arguments: [
           "trace-web-module-imports",
           "/nonexistent/manifest.json",
@@ -164,15 +217,15 @@ describe("CLI integer arguments", () => {
           "--json",
         ],
       });
-
-      expectCliValidationError(result, "scriptIndex");
     },
   );
 
-  cliTest.for(NON_INTEGER_OPTION_TEXT)(
-    "rejects %j in a repeated web capture record selector",
-    async (value, { cli }) => {
-      const result = await cli.run({
+  integerSpellings(
+    NON_INTEGER_OPTION_TEXT,
+    "an entry of a repeated web capture record selector",
+    "record",
+    async (value, cli) => {
+      return cli.run({
         arguments: [
           "inspect-web-network-capture",
           "/nonexistent/capture.qlog",
@@ -184,25 +237,25 @@ describe("CLI integer arguments", () => {
           "--json",
         ],
       });
-
-      expectCliValidationError(result, "record");
     },
   );
 });
 
 describe("byte-entropy window options", () => {
-  // The options share one parser, so one takes every malformed spelling.
-  // Numeric coercion reads "0x10" as a valid length and "0x100" as a valid
-  // block size; "384" is decimal but not a power of two.
+  // The options share one parser, so one takes every spelling. "0x10" is a
+  // valid length and "0x100" a valid block size again; "384" is decimal but
+  // not a power of two.
   for (const [flag, field, values] of [
     ["--offset", "offset", NON_INTEGER_OPTION_TEXT],
     ["--length", "length", ["0x10"]],
     ["--block-size", "blockSize", ["0x100", "384"]],
   ] as const) {
-    cliTest.for(values)(
-      `rejects %j as a byte-entropy ${flag} value`,
-      async (value, { cli }) => {
-        const result = await cli.run({
+    integerSpellings(
+      values,
+      `a byte-entropy ${flag} value`,
+      field,
+      async (value, cli) => {
+        return cli.run({
           arguments: [
             "inspect-byte-entropy",
             await entropySample(),
@@ -210,8 +263,6 @@ describe("byte-entropy window options", () => {
             "--json",
           ],
         });
-
-        expectCliValidationError(result, field);
       },
     );
   }
@@ -247,8 +298,8 @@ describe("byte-entropy window options", () => {
 });
 
 describe("pyc and BEAM limit options", () => {
-  // One option takes every malformed spelling. Each sibling takes one
-  // spelling that numeric coercion admits within the field's bounds.
+  // One option takes every spelling. Each sibling takes one earlier spelling
+  // that is read again within the field's bounds.
   for (const [command, flag, field, values] of [
     ["inspect-python-pyc", "--max-depth", "maxDepth", NON_INTEGER_OPTION_TEXT],
     ["inspect-python-pyc", "--max-file-bytes", "maxFileBytes", ["0x10"]],
@@ -266,10 +317,12 @@ describe("pyc and BEAM limit options", () => {
       ["", "0x10", "1e2"],
     ],
   ] as const) {
-    cliTest.for(values)(
-      `rejects %j as ${command} ${flag}`,
-      async (value, { cli }) => {
-        const result = await cli.run({
+    integerSpellings(
+      values,
+      `${command} ${flag}`,
+      field,
+      async (value, cli) => {
+        return cli.run({
           arguments: [
             command,
             "/nonexistent/missing-artifact",
@@ -277,8 +330,6 @@ describe("pyc and BEAM limit options", () => {
             "--json",
           ],
         });
-
-        expectCliValidationError(result, field);
       },
     );
   }
@@ -302,8 +353,8 @@ describe("pyc and BEAM limit options", () => {
 });
 
 describe("artifact decimal options", () => {
-  // Same admission as byte-entropy windows. One option takes every malformed
-  // spelling; siblings in artifactCommands.ts take one coercion each.
+  // Same admission as byte-entropy windows. One option takes every spelling;
+  // siblings in artifactCommands.ts take one earlier spelling each.
   for (const [command, flag, field, values] of [
     ["inspect-keyed-archive", "--offset", "offset", NON_INTEGER_OPTION_TEXT],
     ["inspect-keyed-archive", "--limit", "limit", ["", "0x10", "1e2"]],
@@ -318,10 +369,12 @@ describe("artifact decimal options", () => {
       ["1e2"],
     ],
   ] as const) {
-    cliTest.for(values)(
-      `rejects %j as ${command} ${flag}`,
-      async (value, { cli }) => {
-        const result = await cli.run({
+    integerSpellings(
+      values,
+      `${command} ${flag}`,
+      field,
+      async (value, cli) => {
+        return cli.run({
           arguments: [
             command,
             "/nonexistent/missing-artifact",
@@ -329,8 +382,6 @@ describe("artifact decimal options", () => {
             "--json",
           ],
         });
-
-        expectCliValidationError(result, field);
       },
     );
   }

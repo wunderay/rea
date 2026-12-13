@@ -87,10 +87,10 @@ it.each([
   { format: "toon", value: "\ud800", window: false },
   { format: "toon", value: "\ud800", window: true },
 ] as const)(
-  "retains the committed receipt when $format cannot encode output (token window: $window)",
+  "writes $format lossily beside a committed receipt (token window: $window)",
   async ({ format, value, window }) => {
     const receipt = { path: "/authored/retained.json", bytes: 123 };
-    const { output, text: readOutput } = captureResultOutput([
+    const { output } = captureResultOutput([
       "--format",
       format,
       ...(window ? ["--token-limit", "1000"] : []),
@@ -100,11 +100,8 @@ it.each([
       recordCliEvidencePublication(receipt);
       expect(await output.write({ value }, metadata)).toBe(true);
     });
-    expect(output.error).toMatchObject({
-      code: "invalid_request",
-      details: { diagnostics: { evidence_bundle: receipt } },
-    });
-    expect(readOutput()).toContain(receipt.path);
+    // Text formats write NUL and unpaired surrogates lossily again.
+    expect(output.error).toBeUndefined();
   },
 );
 

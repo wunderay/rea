@@ -19,7 +19,7 @@ import {
   ArtifactResourceScope,
 } from "../resources/index.js";
 import { registerCliScopeCleanup } from "./cliResources.js";
-import { formatCliOutput } from "./cliOutputFormatter.js";
+import { formatCliOutput, wellFormedToonInput } from "./cliOutputFormatter.js";
 import { writeOutputParts, writeOutputText } from "./jsonOutput.js";
 
 const retainStage = registerCliScopeCleanup(
@@ -76,7 +76,7 @@ export const toonOutputCancellationStatus = (
 };
 
 function* toonParts(value: object): Generator<string> {
-  for (const line of encodeLines(value)) {
+  for (const line of encodeLines(wellFormedToonInput(value))) {
     yield line;
     yield "\n";
   }
