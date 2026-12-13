@@ -27,6 +27,7 @@ import {
   functionInstructionWindowSchema,
 } from "../domain/native/functionDossier.js";
 import type { JsonValue } from "../domain/jsonValue.js";
+import type { McpTextReplyKind } from "../providers/McpToolResult.js";
 import type { RelationshipCoverage } from "../domain/relationshipCoverage.js";
 import { combineFunctionRelationshipCoverage } from "../domain/functionCallCoverage.js";
 import {
@@ -42,10 +43,15 @@ import {
 } from "./IdaProviderCapabilities.js";
 import type { EvidenceLocation } from "../domain/evidence.js";
 import {
+  disassemblySchema,
   idaAddressSchema,
   idaFunctionSchema,
   idaLiteralSearchPattern,
   idaStringsPageSchema,
+  legacyCalleesSchema,
+  legacyPageSchema,
+  legacyStringSchema,
+  legacyXrefsSchema,
   modernCalleesSchema,
   modernDecompileSchema,
   modernDisassemblySchema,
@@ -106,7 +112,7 @@ export class IdaOperationRunner {
   referencesTruncated: boolean | undefined;
   constructor(
     private readonly connection: IdaMcpConnection,
-    private readonly protocol: "modern" | "native",
+    private readonly protocol: "legacy" | "modern" | "native",
     private readonly database?: string,
     private readonly options: {
       readonly signal?: AbortSignal | undefined;
@@ -132,6 +138,7 @@ export class IdaOperationRunner {
   async call(
     tool: string,
     args: Readonly<Record<string, JsonValue>>,
+    reply?: McpTextReplyKind,
   ): Promise<JsonValue> {
     if (this.options.signal?.aborted)
       throw cancelledBy(tool, this.options.signal);
@@ -144,6 +151,7 @@ export class IdaOperationRunner {
             arguments: scoped,
             result: await this.connection.call(tool, scoped, {
               signal: this.options.signal,
+              ...(reply === undefined ? {} : { reply }),
             }),
           }
         : await this.options.invoke(tool, scoped);
@@ -163,6 +171,14 @@ export class IdaOperationRunner {
     let offset: number | null = 0;
     while (offset !== null) {
       const current: number = offset;
+      if (this.protocol === "legacy") {
+        const page = legacyPageSchema.parse(
+          await this.call("list_functions", { offset, count: 100 }),
+        );
+        result.push(...page.data.map((fn) => idaFunctionSchema.parse(fn)));
+        offset = nextPageOffset(page.next_offset, current);
+        continue;
+      }
       const queries =
         candidatePattern !== undefined && this.isHexRaysBridge
           ? { offset, count, filter: candidatePattern }
@@ -201,10 +217,34 @@ export class IdaOperationRunner {
           },
         ],
       );
+    if (this.protocol === "legacy") return this.legacyResolve(query);
     const item = modernLookupSchema.parse(
       await this.call("lookup_funcs", { queries: [query] }),
     )[0];
     return this.lookupFunction(query, item, requestedBy);
+  }
+
+  /** The ida-pro-mcp 1.4 lookup by address or name, resolved to the entry. */
+  private async legacyResolve(query: string): Promise<IdaFunction> {
+    const address = idaAddressSchema.safeParse(
+      /^0x/iu.test(query) ? query : undefined,
+    );
+    const found = idaFunctionSchema.parse(
+      await this.call(
+        address.success ? "get_function_by_address" : "get_function_by_name",
+        address.success ? { address: address.data } : { name: query },
+      ),
+    );
+    // Legacy producers may echo an interior query or call site in address.
+    // Resolve the reported symbol again to obtain its actual entry, never infer from size.
+    const entry = idaFunctionSchema.parse(
+      await this.call("get_function_by_name", { name: found.name }),
+    );
+    if (entry.name !== found.name)
+      throw new AnalysisProtocolError(
+        "IDA function identity changed during lookup.",
+      );
+    return entry;
   }
 
   /** Parse one lookup row: a function, an expected "missing" answer, or a producer failure. */
@@ -351,6 +391,17 @@ export class IdaOperationRunner {
     let offset: number | null = 0;
     while (offset !== null) {
       const current: number = offset;
+      if (this.protocol === "legacy") {
+        const legacy = legacyPageSchema.parse(
+          await this.call("list_strings", { offset, count: 0 }),
+        );
+        for (const item of legacy.data) {
+          const s = legacyStringSchema.parse(item);
+          result.push({ address: s.address, value: s.string });
+        }
+        offset = nextPageOffset(legacy.next_offset, current);
+        continue;
+      }
       const page = idaStringsPageSchema.parse(
         await this.call("find_regex", {
           pattern:
@@ -386,6 +437,13 @@ export class IdaOperationRunner {
   }
 
   async assembly(fn: IdaFunction): Promise<IdaDisassembly> {
+    if (this.protocol === "legacy") {
+      const legacy = disassemblySchema.parse(
+        await this.call("disassemble_function", { start_address: fn.address }),
+      );
+      this.verifyAssembly(fn, legacy);
+      return legacy;
+    }
     let result: IdaDisassembly | undefined;
     const maxInstructions = this.isHexRaysBridge ? 1000 : 100;
     let offset: number | null = 0;
@@ -423,6 +481,18 @@ export class IdaOperationRunner {
   }
 
   async pseudocode(fn: IdaFunction): Promise<string | null> {
+    if (this.protocol === "legacy")
+      return z
+        .string()
+        .nullable()
+        .parse(
+          // Legacy decompilation returns plain-text pseudocode.
+          await this.call(
+            "decompile_function",
+            { address: fn.address },
+            "text",
+          ),
+        );
     if (this.protocol === "native") {
       const page = nativeDecompileSchema.parse(
         await this.call("decompile", { addr: fn.address }),
@@ -463,6 +533,14 @@ export class IdaOperationRunner {
 
   /** Source addresses referencing `address`, each listed once. */
   async xrefs(address: string): Promise<string[]> {
+    if (this.protocol === "legacy")
+      return [
+        ...new Set(
+          legacyXrefsSchema
+            .parse(await this.call("get_xrefs_to", { address }))
+            .map((row) => row.address),
+        ),
+      ];
     const page = (
       this.protocol === "native" ? nativeXrefsSchema : modernXrefsSchema
     ).parse(await this.call("xrefs_to", { addrs: [address], limit: 1000 }))[0];
@@ -497,6 +575,8 @@ export class IdaOperationRunner {
             : { available: true },
       };
     }
+    if (this.protocol === "legacy")
+      return this.legacyRelationships(fn, direction, result);
     if (direction === "callers") {
       this.limitations.push(
         "Upstream xrefs classify references as code or data, without proving call edges. Direct callers are unavailable in this profile.",
@@ -578,6 +658,41 @@ export class IdaOperationRunner {
     return {
       items: [...result.values()],
       coverage,
+      availability: { available: true },
+    };
+  }
+
+  /** ida-pro-mcp 1.4 `get_callers` and `get_callees`, which report direct call edges. */
+  private async legacyRelationships(
+    fn: IdaFunction,
+    direction: "callers" | "callees",
+    result: Map<string, ReturnType<typeof identity>>,
+  ): Promise<IdaRelationships> {
+    const value = await this.call(
+      direction === "callers" ? "get_callers" : "get_callees",
+      { function_address: fn.address },
+    );
+    const items =
+      direction === "callers"
+        ? z.array(idaFunctionSchema).parse(value)
+        : legacyCalleesSchema.parse(value);
+    const queries = new Set<string>();
+    for (const item of items) {
+      if ("type" in item && item.type === "external")
+        result.set(item.address, identity(item));
+      else queries.add(item.name);
+    }
+    for (const query of queries) {
+      const resolved = identity(await this.legacyResolve(query));
+      result.set(resolved.address, resolved);
+    }
+    return {
+      items: [...result.values()],
+      coverage: {
+        status: "unknown",
+        reason: "The legacy relationship response does not report coverage.",
+        limited_directions: direction === "callers" ? ["callers"] : ["callees"],
+      },
       availability: { available: true },
     };
   }
@@ -679,11 +794,16 @@ export class IdaOperationRunner {
       case "procedure_assembly":
         return lines(await this.assembly(fn)).join("\n");
       case "procedure_callers":
-        throw new AnalysisProtocolError(
-          "This IDA MCP profile cannot distinguish direct callers from other code references.",
-        );
       case "procedure_callees": {
-        const relationships = await this.relationships(fn, "callees");
+        if (operation === "procedure_callers" && this.protocol !== "legacy")
+          throw new AnalysisProtocolError(
+            "This IDA MCP profile cannot distinguish direct callers from other code references.",
+          );
+        // The legacy profile reports direct callers.
+        const relationships = await this.relationships(
+          fn,
+          operation === "procedure_callers" ? "callers" : "callees",
+        );
         this.relationshipCoverage = relationships.coverage;
         return relationships.items.map(({ address }) => address);
       }

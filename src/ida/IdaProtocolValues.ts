@@ -29,8 +29,8 @@ export const idaFunctionSchema = z.union([
 ]);
 export type IdaFunction = z.infer<typeof idaFunctionSchema>;
 
-/** Attached metadata describes the recorded input, whereas modern health names live paths. */
-export const attachedMetadataSchema = z
+/** Legacy metadata describes the recorded input, whereas modern health names live paths. */
+export const legacyMetadataSchema = z
   .object({
     path: z.string().min(1),
     module: z.string(),
@@ -65,7 +65,7 @@ export const cursorSchema = z.union([
   z.object({ next: z.int().nonnegative() }),
   z.object({ done: z.literal(true) }),
 ]);
-/** Offset pages and cursors must finish or advance strictly. */
+/** Both legacy pages and modern cursors must finish or advance strictly. */
 export const nextPageOffset = (
   next: number | null,
   current: number,
@@ -82,15 +82,11 @@ export const nextOffset = (
 ): number | null =>
   nextPageOffset("done" in cursor ? null : cursor.next, current);
 
-/** One `list_funcs` page: a single-query batch with an offset continuation. */
-export const modernPageSchema = z
-  .array(
-    z.object({
-      data: z.array(jsonValueSchema),
-      next_offset: z.int().nonnegative().nullable(),
-    }),
-  )
-  .length(1);
+export const legacyPageSchema = z.object({
+  data: z.array(jsonValueSchema),
+  next_offset: z.int().nonnegative().nullable(),
+});
+export const modernPageSchema = z.array(legacyPageSchema).length(1);
 
 const modernLookupRowSchema = z.object({
   query: z.string(),
@@ -137,11 +133,23 @@ export const modernDecompileSchema = z.object({
   total_lines: z.int().nonnegative().optional(),
 });
 
+export const legacyStringSchema = z.object({
+  address: idaAddressSchema,
+  string: z.string(),
+  length: z.int().nonnegative(),
+});
 export const idaStringsPageSchema = z.object({
   matches: z.array(z.object({ addr: idaAddressSchema, string: z.string() })),
   cursor: cursorSchema,
   error: z.string().nullish(),
 });
+export const legacyXrefsSchema = z.array(
+  z.object({
+    address: idaAddressSchema,
+    type: z.string(),
+    function: idaFunctionSchema.nullable(),
+  }),
+);
 export const modernXrefsSchema = z
   .array(
     z.object({
@@ -201,6 +209,9 @@ export const modernCallGraphSchema = z
       .passthrough(),
   )
   .length(1);
+export const legacyCalleesSchema = z.array(
+  z.object({ address: idaAddressSchema, name: z.string() }).passthrough(),
+);
 
 /** Parsed database lifecycle observations retain explicit ownership information. */
 export const openDatabaseSchema = z

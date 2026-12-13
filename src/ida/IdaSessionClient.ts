@@ -69,9 +69,9 @@ import {
 } from "./IdaProviderMetadata.js";
 import {
   absentDatabaseCloseSchema,
-  attachedMetadataSchema,
   closeDatabaseSchema,
   databaseListSchema,
+  legacyMetadataSchema,
   modernHealthSchema,
   openDatabaseSchema,
   rejectedOpenDatabaseSchema,
@@ -93,6 +93,18 @@ import {
 import { errorMessage } from "../kernel/errorMessage.js";
 import { SerialTaskQueue } from "../kernel/SerialTaskQueue.js";
 
+const legacyTools = [
+  "get_metadata",
+  "list_functions",
+  "list_strings",
+  "get_function_by_name",
+  "get_function_by_address",
+  "decompile_function",
+  "disassemble_function",
+  "get_callers",
+  "get_callees",
+  "get_xrefs_to",
+];
 const modernTools = [
   "idb_open",
   "idb_list",
@@ -717,6 +729,7 @@ export class IdaSessionClient implements AnalysisClient {
       protocol === "hexrays" || tools.has("survey_binary");
     const expected = {
       native: nativeTools,
+      legacy: legacyTools,
       modern: modernTools,
       hexrays: hexRaysTools,
     }[protocol];
@@ -732,7 +745,7 @@ export class IdaSessionClient implements AnalysisClient {
       const summary =
         protocol === "hexrays"
           ? `IDA MCP Hex-Rays compatibility profile is missing tools: ${missing.join(", ")}. The Hex-Rays profile requires the official Hex-Rays IDA MCP tool catalog. See docs/providers/ida-provider.md.`
-          : `IDA MCP ${profile.diagnosticLabel} compatibility profile is missing tools: ${missing.join(", ")}. Attached mode requires the native IDA MCP tool catalog; headless mode requires the database supervisor profile.${hexRaysHint} See docs/providers/ida-provider.md.`;
+          : `IDA MCP ${profile.diagnosticLabel} compatibility profile is missing tools: ${missing.join(", ")}. Native attached mode requires the native IDA MCP tool catalog; legacy attached mode requires the legacy 1.4 profile; headless mode requires the database supervisor profile.${hexRaysHint} See docs/providers/ida-provider.md.`;
       // The caller cannot act on a profile mismatch it never sees, so the
       // missing names travel as adapter diagnostics rather than a bare message.
       throw new ProviderAdapterError("ida", "initialize", {
@@ -957,8 +970,15 @@ export class IdaSessionClient implements AnalysisClient {
   ): Promise<JsonValue> {
     let identity: string;
     if (this.config.mode === "attached") {
-      const raw = await this.#nativeMetadata(options?.signal);
-      const metadata = attachedMetadataSchema.parse(raw);
+      const raw =
+        idaCompatibilityProfile(this.config).protocol === "native"
+          ? await this.#nativeMetadata(options?.signal)
+          : await this.connection.call(
+              "get_metadata",
+              {},
+              { signal: options?.signal },
+            );
+      const metadata = legacyMetadataSchema.parse(raw);
       this.#metadata = raw;
       onObserved?.(raw);
       if (metadata.sha256.toLowerCase() !== this.target.sha256.toLowerCase())

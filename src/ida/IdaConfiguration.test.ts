@@ -3,10 +3,7 @@ import { appendFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createTestTempDirectory } from "../../tests/fixtures/temporaryDirectory.js";
-import {
-  LEGACY_PROTOCOL_REMOVED,
-  readIdaConfiguration,
-} from "./IdaConfiguration.js";
+import { readIdaConfiguration } from "./IdaConfiguration.js";
 import type { RetainedResourceScope } from "../ports/AnalysisProvider.js";
 import { OwnedFileHandle } from "../filesystem/OwnedFileHandle.js";
 import * as regularFile from "../filesystem/RegularFile.js";
@@ -17,7 +14,7 @@ const resourceScope: RetainedResourceScope = {
   retain: () => undefined,
   run: (operation) => operation(),
 };
-/** An attached registration names its upstream protocol. */
+/** An attached registration may name its upstream protocol. */
 const ATTACHED_REGISTRATION = JSON.stringify({
   command: "python",
   protocol: "native",
@@ -385,31 +382,20 @@ it.each(["env", "headers"] as const)(
 describe("IDA registration compatibility profiles", () => {
   it.each([
     { url: "http://127.0.0.1:13337/mcp", mode: "attached", protocol: "legacy" },
-    {
-      mcpServers: {
-        "ida-pro-mcp": { command: "python", protocol: "legacy" },
-      },
-    },
-  ])("refuses the removed legacy protocol in %j", async (input) => {
+    { command: "python", protocol: "legacy" },
+    { command: "python", args: ["server.py"] },
+    { url: "http://127.0.0.1:13337/mcp", mode: "attached" },
+  ])("resolves the legacy 1.4 attached protocol in %j", async (input) => {
     const root = await createTestTempDirectory("rea-ida-config-");
     const path = join(root, "mcp.json");
     await writeFile(path, JSON.stringify(input));
-    const parsed = await read(path);
-    if (parsed.ok) throw new Error("Expected the legacy protocol to fail");
-    const constraint = `protocol: ${LEGACY_PROTOCOL_REMOVED}`;
-    expect(parsed.error.settings).toEqual([
-      { setting: "REA_IDA_MCP_CONFIG", constraint },
-    ]);
-    expect(parsed.error.message).toContain(constraint);
-    expect(constraint).toContain('"protocol": "native"');
+    expect(await read(path)).toMatchObject({
+      ok: true,
+      value: { mode: "attached", protocol: "legacy" },
+    });
   });
 
   it.each([
-    [{ command: "python", args: ["server.py"] }, 'set protocol to "native"'],
-    [
-      { url: "http://127.0.0.1:13337/mcp", mode: "attached" },
-      'set protocol to "native"',
-    ],
     [
       { command: "python", mode: "headless", protocol: "native" },
       'a headless registration omits protocol or sets "hexrays"',

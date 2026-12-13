@@ -2,7 +2,7 @@
 
 REA adapts an existing IDA MCP server into its native analysis tools. Headless IDA Pro analysis uses the [mrexodia/ida-pro-mcp](https://github.com/mrexodia/ida-pro-mcp) database supervisor or the official [Hex-Rays IDA MCP](https://github.com/HexRaysSA/ida-mcp); analysis of a database already open in the IDA GUI uses the separate [ida-free-mcp native plugin](https://github.com/0xshlomil/ida-free-mcp) for IDA Pro and IDA Free. Install and configure your selected engine and upstream MCP using their instructions. REA does not install, upgrade, activate, or license them, and does not bundle another IDA server.
 
-Choose one lifecycle mode in an upstream MCP JSON registration. An attached registration (the default mode) must also name its upstream protocol, `"protocol": "native"`. A headless database-supervisor registration omits `protocol`; the Hex-Rays profile sets `"protocol": "hexrays"`. An attached registration without `protocol` is refused with a configuration error naming the choice. A registration that still names `"protocol": "legacy"` is refused with guidance to [migrate it](#migrate-a-legacy-attached-registration): the ida-pro-mcp 1.4 attached protocol has been removed, and REA never reads that value as another protocol. Set `REA_IDA_MCP_CONFIG` to that file, then select `ida` once through `REA_ANALYSIS_PROVIDER`, the CLI's `--provider ida`, or MCP's `open_binary.provider_id`. No provider startup occurs during discovery.
+Choose one lifecycle mode in an upstream MCP JSON registration. An attached registration (the default mode) names its upstream protocol: `"protocol": "native"` for the ida-free-mcp plugin or `"protocol": "legacy"` for the ida-pro-mcp 1.4 GUI proxy; an attached registration without `protocol` uses the legacy proxy. A headless database-supervisor registration omits `protocol`; the Hex-Rays profile sets `"protocol": "hexrays"`. Set `REA_IDA_MCP_CONFIG` to that file, then select `ida` once through `REA_ANALYSIS_PROVIDER`, the CLI's `--provider ida`, or MCP's `open_binary.provider_id`. No provider startup occurs during discovery.
 
 ## Supported upstream versions
 
@@ -75,13 +75,13 @@ Native MCP 1.1.2 can navigate in the previously focused pseudocode tab when swit
 
 Native tool observations retain actual tool names and complete JSON text. Upstream `structuredContent` can be a shortened preview even while text contains the full result. REA reads the full native representation and rejects missing/malformed text instead of treating previews as complete observations.
 
-### Migrate a legacy attached registration
+### Legacy attached registration (ida-pro-mcp 1.4)
 
-REA no longer supports the ida-pro-mcp 1.4 attached GUI proxy. A registration
-that names `"protocol": "legacy"` is refused at configuration with a
-`REA_IDA_MCP_CONFIG` constraint naming this section; REA never connects to the
-proxy or reads the value as another protocol, and it does not rewrite the file.
-Replace the registration yourself with one of the supported profiles:
+REA still reads the ida-pro-mcp 1.4 attached GUI proxy. Name it with
+`"protocol": "legacy"`, or omit `protocol` in attached mode. It is the only
+profile that reports direct `procedure_callers`; its assembly and pseudocode
+reads navigate the GUI, so those operations report `effects.may_show_ui: true`.
+To move off it, replace the registration with one of the other profiles:
 
 - the native plugin below, to keep analyzing the database already open in the
   IDA GUI; or
@@ -120,7 +120,7 @@ its modern tool catalog does not select this profile.
    }
    ```
 
-   becomes (REA refuses the first form):
+   becomes:
 
    ```json
    {
@@ -150,9 +150,9 @@ its modern tool catalog does not select this profile.
    connection, target identity, or function switching.
 
 REA continues to verify identity and image base around requests and closes only
-its connection, preserving the attached database. The removed legacy profile was
-the only one that reported direct `procedure_callers`; no supported profile
-replaces it, so caller questions remain unknown rather than inferred from xrefs.
+its connection, preserving the attached database. The legacy profile is the
+only one that reports direct `procedure_callers`; the other profiles leave
+caller questions unknown rather than inferring them from xrefs.
 
 Native GUI decompilation changes the active view as a side effect. `binary_session` reports pseudocode and function dossiers with `effects.may_show_ui: true`; assembly, raw function instructions, the other attached operations, and headless operations report `false`.
 

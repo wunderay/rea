@@ -124,3 +124,51 @@ it.each([
     }
   },
 );
+
+it("answers the legacy 1.4 profile with its own tools, including direct callers", async () => {
+  const producer = new RecordingIdaMcp(target, "attached");
+  const runner = new IdaOperationRunner(producer, "legacy");
+  const main = { address: "0x1000", name: "main", size: "0x20" };
+  const helper = { address: "0x2000", name: "helper", size: "0x10" };
+  producer.overrideCall = (tool, args) => {
+    switch (tool) {
+      case "list_functions":
+        return { data: [main, helper], next_offset: null };
+      case "list_strings":
+        return {
+          data: [{ address: "0x3000", string: "hello", length: 5 }],
+          next_offset: null,
+        };
+      case "get_function_by_name":
+        return args.name === "helper" ? helper : main;
+      case "get_function_by_address":
+        return main;
+      case "get_callers":
+        return [helper];
+      case "get_callees":
+        return [{ address: "0x2000", name: "helper" }];
+      case "decompile_function":
+        return "int main(void) { return 0; }";
+      default:
+        return undefined;
+    }
+  };
+
+  expect(await runner.run("list_procedures", {})).toEqual([
+    { address: "0x1000", value: "main" },
+    { address: "0x2000", value: "helper" },
+  ]);
+  expect(await runner.run("list_strings", {})).toEqual([
+    { address: "0x3000", value: "hello" },
+  ]);
+  expect(
+    await runner.run("procedure_callers", { procedure: "0x1000" }),
+  ).toEqual(["0x2000"]);
+  expect(await runner.run("procedure_callees", { procedure: "main" })).toEqual([
+    "0x2000",
+  ]);
+  expect(await runner.run("procedure_pseudo_code", { procedure: "main" })).toBe(
+    "int main(void) { return 0; }",
+  );
+  expect(producer.calls.map(({ name }) => name)).toContain("get_callers");
+});

@@ -339,11 +339,11 @@ leaves its database open. The modern headless profile creates and closes an
 owned private database without saving; it reuses
 [mrexodia/ida-pro-mcp](https://github.com/mrexodia/ida-pro-mcp). See the
 [IDA provider guide](https://github.com/morluto/rea/blob/main/docs/providers/ida-provider.md).
-A registration naming the removed ida-pro-mcp 1.4 `"legacy"` protocol is
-refused; follow the guide's
-[legacy attached migration](https://github.com/morluto/rea/blob/main/docs/providers/ida-provider.md#migrate-a-legacy-attached-registration)
-instead of editing the protocol value. No IDA profile provides direct callers;
-check session availability and the guide's verification limits.
+The ida-pro-mcp 1.4 `"legacy"` attached protocol (also the default when an
+attached registration omits `protocol`) is the only IDA profile that provides
+direct callers; see the guide's
+[legacy attached section](https://github.com/morluto/rea/blob/main/docs/providers/ida-provider.md#legacy-attached-registration-ida-pro-mcp-14)
+and check session availability and the guide's verification limits.
 Proceed directly to `analyze_function`, pseudocode, or function/string searches
 after opening; IDA does not supply `binary_overview`. Consult session availability
 when composing broader workflows. Modern direct callers and unsupported dossier

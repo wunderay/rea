@@ -8,7 +8,8 @@ import { ProviderCleanupError } from "../domain/providerCleanupError.js";
 import {
   mcpToolResultSchema,
   mcpTextBlocks,
-  decodeMcpJsonText,
+  decodeMcpTextReply,
+  type McpTextReplyKind,
 } from "../providers/McpToolResult.js";
 import { StructuredContentMcpClient } from "../providers/StructuredContentMcpClient.js";
 import {
@@ -77,6 +78,8 @@ export interface IdaMcpConnection {
     options?: {
       readonly timeoutMs?: number | undefined;
       readonly signal?: AbortSignal | undefined;
+      /** The tool's declared text reply kind; JSON unless the tool returns plain text. */
+      readonly reply?: McpTextReplyKind | undefined;
     },
   ): Promise<JsonValue>;
   readResource?(
@@ -192,8 +195,11 @@ const idaStdioLauncher =
     });
   };
 
-const parseIdaTextReply = (text: string): JsonValue => {
-  const decoded = decodeMcpJsonText(text);
+const parseIdaTextReply = (
+  text: string,
+  reply: McpTextReplyKind = "json",
+): JsonValue => {
+  const decoded = decodeMcpTextReply(text, reply);
   if (!decoded.ok)
     throw new AnalysisProtocolError("IDA MCP returned malformed JSON text.");
   return decoded.value;
@@ -201,12 +207,13 @@ const parseIdaTextReply = (text: string): JsonValue => {
 
 /**
  * Decode Python FastMCP's scalar wrapper without dropping structured
- * dictionaries. A text block is read as JSON.
+ * dictionaries. A text block is read as the tool's declared reply kind.
  */
 export const decodeIdaToolResult = (
   input: unknown,
   protocol?: "native" | "hexrays",
   diagnostic: IdaDiagnosticRedactor = createIdaDiagnosticRedactor(),
+  reply: McpTextReplyKind = "json",
 ): JsonValue => {
   const result = toolResultSchema.parse(input);
   const blocks = mcpTextBlocks(result.content);
@@ -249,7 +256,7 @@ export const decodeIdaToolResult = (
     throw new AnalysisProtocolError(
       "IDA MCP omitted a single structured or text result; unsupported content cannot establish an empty observation.",
     );
-  return parseIdaTextReply(text);
+  return parseIdaTextReply(text, reply);
 };
 
 // Retain only producer-sanitized JSON diagnostics, never a native parser cause.
@@ -781,6 +788,7 @@ export const createIdaMcpConnection = (
         }),
         config.protocol === "native" ? "native" : undefined,
         redactor,
+        options?.reply,
       );
     },
     async readResource(uri, options) {
