@@ -9,11 +9,7 @@ import type {
 } from "../../domain/native/peCertificates.js";
 import { peCertificateTypeName } from "../../domain/native/peCertificates.js";
 import { BinaryReader } from "../../domain/binaryContainer.js";
-import {
-  malformedInput,
-  truncatedInput,
-  unsupportedInput,
-} from "../../domain/parseFailure.js";
+import { malformedInput, truncatedInput } from "../../domain/parseFailure.js";
 import {
   oidName,
   parsePkcs7SignedData,
@@ -33,6 +29,7 @@ import {
   WIN_CERTIFICATE_HEADER_BYTES,
 } from "../../domain/pe/peSecurityDirectory.js";
 import { sha256Hex } from "../../kernel/sha256Hex.js";
+import { isSafeByteRange } from "../../kernel/isSafeByteRange.js";
 
 /** The format the certificate table's own parser names in its failures. */
 const FORMAT = "pe-certificate-table";
@@ -73,6 +70,8 @@ export interface WinCertificateEntryRange {
   readonly length: number;
   readonly entryEnd: number;
   readonly next: number;
+  /** The table ends inside this entry's eight-byte alignment padding. */
+  readonly paddingTruncated: boolean;
 }
 
 /**
@@ -97,10 +96,12 @@ export function* readWinCertificateEntryRanges(
     const entryEnd = at + length;
     if (entryEnd > table.length)
       fail("WIN_CERTIFICATE dwLength exceeds the certificate table.");
-    const next = align8(entryEnd);
-    if (next > table.length)
-      failTruncated("WIN_CERTIFICATE alignment padding is truncated.");
-    yield { at, length, entryEnd, next };
+    const aligned = align8(entryEnd);
+    // Signing tools that omit the final entry's padding still produce a
+    // readable table: the entry ends inside the table, so read it.
+    const paddingTruncated = aligned > table.length;
+    const next = paddingTruncated ? table.length : aligned;
+    yield { at, length, entryEnd, next, paddingTruncated };
     at = next;
   }
 }
@@ -133,6 +134,8 @@ export const certificateTableRange = (
   readonly tableOffset: number;
   readonly tableSize: number;
   readonly directoryAt: number;
+  /** Directory defects reported instead of refusing the table. */
+  readonly defects: readonly string[];
 } | null => {
   const security = image.pe_data_directories[4];
   const admitted = admitPeSecurityDirectory(
@@ -141,17 +144,26 @@ export const certificateTableRange = (
     fileSize,
   );
   if (admitted.status === "absent" || security === undefined) return null;
+  const defects: string[] = [];
   // A size that is short or off the eight-byte grid is left to the entry
   // walk, which names the truncated header or alignment padding it finds.
   if (admitted.status === "malformed" && admitted.defect !== "invalid-size") {
     const message = `${PE_SECURITY_DIRECTORY_DEFECTS[admitted.defect]} Declared range: offset ${String(admitted.offset)}, size ${String(admitted.size)}.`;
-    if (admitted.defect === "outside-artifact") failTruncated(message);
-    fail(message);
+    // An offset off the eight-byte grid still names readable bytes; report it
+    // and read the table when the range stays inside the artifact.
+    const inside =
+      isSafeByteRange(admitted.offset, admitted.size) &&
+      admitted.offset <= fileSize - admitted.size;
+    if (admitted.defect === "unaligned" && inside) defects.push(message);
+    else if (admitted.defect === "outside-artifact" || !inside)
+      failTruncated(message);
+    else fail(message);
   }
   return {
     tableOffset: admitted.offset,
     tableSize: admitted.size,
     directoryAt: image.pe_optional_header_file_offset + security.offset,
+    defects,
   };
 };
 
@@ -191,7 +203,14 @@ const parsePeCertificateTable = (
   let examined = 0;
   let teletexStringCompatibilityUsed = false;
   let unsignedAttributesPresent = false;
-  for (const { at, length, entryEnd } of readWinCertificateEntryRanges(table)) {
+  let undecodedEntries = false;
+  const defects: string[] = [...range.defects];
+  for (const {
+    at,
+    length,
+    entryEnd,
+    paddingTruncated,
+  } of readWinCertificateEntryRanges(table)) {
     if (examined >= input.max_entries)
       throw new ArtifactReaderFailure(
         "limit",
@@ -199,6 +218,12 @@ const parsePeCertificateTable = (
         { boundary: "capacity" },
       );
     examined += 1;
+    const entryIndex = entries.length;
+    const reportDefect = (message: string): void => {
+      defects.push(`WIN_CERTIFICATE entry ${String(entryIndex)}: ${message}`);
+    };
+    if (paddingTruncated)
+      reportDefect("WIN_CERTIFICATE alignment padding is truncated.");
     const revision = reader.u16(at + 4);
     const certificateType = reader.u16(at + 6);
     const entryPayload = table.subarray(
@@ -222,9 +247,10 @@ const parsePeCertificateTable = (
             alignedLength ||
             !entryPayload.subarray(root.end).every((byte) => byte === 0))
         )
-          fail("WIN_CERTIFICATE has invalid PKCS#7 alignment padding.");
+          reportDefect("WIN_CERTIFICATE has invalid PKCS#7 alignment padding.");
         payload = entryPayload.subarray(0, root.end);
         const parsed = parsePkcs7SignedData(root);
+        for (const defect of parsed.defects) reportDefect(defect);
         if (onSignerSubject !== undefined) {
           const byIssuerSerial = new Map<
             string,
@@ -329,16 +355,16 @@ const parsePeCertificateTable = (
           cause instanceof PeCertificateAsn1Failure &&
           cause.exhausted === null
         ) {
-          // A DER form outside the decoder's coverage is not corrupt bytes.
-          if (cause.unsupportedForm)
-            throw unsupportedInput(
-              FORMAT,
-              `PKCS#7 signedData uses an unsupported form: ${cause.message}`,
-              { cause },
-            );
-          fail(`PKCS#7 signedData is malformed: ${cause.message}`, { cause });
-        }
-        throw cause;
+          // Report the undecodable entry and keep reading the rest of the
+          // table; its payload bytes and digest are still returned.
+          reportDefect(
+            cause.unsupportedForm
+              ? `PKCS#7 signedData uses an unsupported form: ${cause.message}`
+              : `PKCS#7 signedData is malformed: ${cause.message}`,
+          );
+          undecodedEntries = true;
+          pkcs7 = null;
+        } else throw cause;
       }
     }
     entries.push({
@@ -374,7 +400,8 @@ const parsePeCertificateTable = (
     },
     entries,
     coverage: {
-      status: unsignedAttributesPresent ? "partial" : "complete",
+      status:
+        unsignedAttributesPresent || undecodedEntries ? "partial" : "complete",
       examined_entries: examined,
       certificates,
     },
@@ -383,6 +410,7 @@ const parsePeCertificateTable = (
       ...LIMITATIONS,
       ...(teletexStringCompatibilityUsed ? [TELETEX_LIMITATION] : []),
       ...(unsignedAttributesPresent ? [UNSIGNED_ATTRIBUTES_LIMITATION] : []),
+      ...defects.map((defect) => `Certificate table defect: ${defect}`),
     ],
   };
 };

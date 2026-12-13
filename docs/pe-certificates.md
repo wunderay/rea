@@ -30,7 +30,8 @@ revision, type, and the payload SHA-256.
 
 Type-2 entries may count their zero alignment padding in `dwLength`. The PE
 entry owner accepts only the exact gap to the next eight-byte boundary after
-the parsed ContentInfo; extra data or nonzero counted padding fails. Entry
+the parsed ContentInfo; extra data or nonzero counted padding is reported as a
+certificate table defect in `limitations` and the entry is still read. Entry
 ranges retain all declared bytes, including counted padding. CMS payload
 ranges and hashes exclude counted padding.
 
@@ -75,22 +76,30 @@ file is not refused here.
 
 The reader reads at most 64 MiB by default (`max_file_bytes`, 512 MiB maximum;
 see [read allowance](reference/limits-and-recovery.md#static-reader-read-allowance)), whatever the file size. At most
-eight `WIN_CERTIFICATE` entries are examined by default. Malformed PE headers,
-truncated certificate entries, and PKCS#7 that is not structurally signedData
-fail without partial success. A security directory that ends before an entry's
-next eight-byte boundary, or leaves fewer than eight header bytes including
-zeros, is truncated and fails the same way. The
+eight `WIN_CERTIFICATE` entries are examined by default. Malformed PE headers
+and certificate entries whose declared length leaves the table fail. PKCS#7
+that is not structurally signedData does not fail the file: that entry keeps
+`pkcs7: null`, its payload range and hash are still reported, coverage becomes
+partial, and a `Certificate table defect:` limitation names the problem. A
+security directory that ends inside the final entry's eight-byte alignment
+padding, or whose offset is not eight-byte aligned, is read and reported the
+same way. A directory that leaves fewer than eight header bytes, including
+zeros, is truncated and fails. The
 [PE format specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-attribute-certificate-table-image-only)
 requires the sum of the rounded entry lengths to equal the directory size.
 The reader checks the next entry's header and rounded extent before applying
 `max_entries`. Only a framed entry can exhaust the count budget.
-SignedData must contain at least one `SignerInfo`, and each `SignerInfo` must
-carry a non-empty signature value. Each embedded X.509
-certificate must include `subjectPublicKeyInfo` and `signatureValue`.
-Certificate issuer/subject and signer issuer names require nonempty RDN sets
-and exactly two fields (type and value) in each attribute, as defined in
-[RFC 5280](https://www.rfc-editor.org/rfc/rfc5280.html#section-4.1.2.4).
-Malformed name structures fail before their text is reported. Decoded
+SignedData without a `SignerInfo`, a `SignerInfo` without a signature value,
+and an embedded X.509 certificate without `subjectPublicKeyInfo` or
+`signatureValue` leave that entry undecoded and are reported. Defects that do
+not stop decoding are reported while the values are still read: empty RDN sets
+or attributes that do not have exactly two fields (see
+[RFC 5280](https://www.rfc-editor.org/rfc/rfc5280.html#section-4.1.2.4)),
+non-minimal INTEGERs and OBJECT IDENTIFIERs, BIT STRING padding bits,
+BMPString surrogates, validity instants outside the RFC 5280 UTC layout,
+certificate versions and fields RFC 5280 does not allow, mismatched signature
+algorithms, malformed or repeated extensions, and a `SignerInfo` version that
+does not match its identifier. Decoded
 certificate name text, serials, validity spellings, and subject key identifiers
 share a 64 KiB budget per PKCS#7 payload, and each payload decodes at most
 16,384 ASN.1 values nested at most 64 levels deep. Dual-signed Windows binaries
@@ -99,7 +108,8 @@ each embedding adds eight levels. Exhausting a fixed allowance returns a nonretr
 `resource_constraint` error naming it, not an invalid-input error; this release
 has no runtime override, and `max_file_bytes` and `max_entries` do not raise
 it. Unsupported certificate name
-encodings, including GeneralString, fail explicitly. TeletexString (T.61)
+encodings, including GeneralString, are reported and leave that entry
+undecoded. TeletexString (T.61)
 values are rendered with the ISO-8859-1 compatibility mapping used by OpenSSL;
 this is not a full T.61 decoder, so the result includes a limitation whenever
 that mapping is used. RFC 5280 retains TeletexString for backward compatibility

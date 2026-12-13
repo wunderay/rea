@@ -58,6 +58,29 @@ const fail = (message: string): never => {
   throw new PeCertificateAsn1Failure(message);
 };
 
+// Defects that do not stop decoding: the value is still read and the defect is
+// reported with the entry. One PKCS#7 payload is decoded synchronously, so the
+// collector is reset at the start of each payload.
+let toleratedDefects: string[] = [];
+
+const tolerate = (message: string): void => {
+  if (!toleratedDefects.includes(message)) toleratedDefects.push(message);
+};
+
+/** Run one decode and return the defects it reported instead of refusing. */
+export const collectCertificateDefects = <T>(
+  decode: () => T,
+): { readonly value: T; readonly defects: readonly string[] } => {
+  const outer = toleratedDefects;
+  toleratedDefects = [];
+  try {
+    const value = decode();
+    return { value, defects: toleratedDefects };
+  } finally {
+    toleratedDefects = outer;
+  }
+};
+
 // Authenticode signatures with full chains and countersignatures decode to a
 // few thousand nodes; the budget bounds sibling fan-out, which depth does not.
 const ASN1_NODE_BUDGET = 16_384;
@@ -142,8 +165,16 @@ const decodeOid = (content: Buffer): string => {
         `OBJECT IDENTIFIER arc exceeds ${String(decoded.error.limit)} bytes.`,
         { allowance: "oid-arc-bytes", limit: decoded.error.limit },
       );
-    case "non-minimal":
-      return fail("Non-minimal OBJECT IDENTIFIER component.");
+    case "non-minimal": {
+      tolerate("Non-minimal OBJECT IDENTIFIER component.");
+      const lenient = decodeAsn1Oid(
+        content,
+        { bytes: MAX_OID_BYTES, arcBytes: MAX_OID_ARC_BYTES },
+        { acceptNonMinimal: true },
+      );
+      if (lenient.ok) return lenient.value;
+      return fail("Truncated OBJECT IDENTIFIER component.");
+    }
     case "truncated":
       return fail("Truncated OBJECT IDENTIFIER component.");
   }
@@ -161,7 +192,7 @@ const decodeBmpString = (bytes: Buffer, budget: DecodedNameBudget): string => {
     const codeUnit = reader.u16(index);
     // BMPString is UCS-2: even a paired UTF-16 surrogate is not a BMP character.
     if (codeUnit >= 0xd800 && codeUnit <= 0xdfff)
-      return fail("BMPString holds a surrogate code point.");
+      tolerate("BMPString holds a surrogate code point.");
     decoded.writeUInt16LE(codeUnit, index);
   }
   return decoded.toString("utf16le");
@@ -243,14 +274,14 @@ const decodeDirectoryString = (
 // one content octet, and its first nine bits are never all zeros or all ones.
 // Padded encodings would otherwise collapse onto the minimal serial's hex.
 const requireIntegerContent = (content: Buffer, label: string): void => {
-  if (content.length === 0) return fail(`${label} INTEGER is empty.`);
+  if (content.length === 0) return tolerate(`${label} INTEGER is empty.`);
   const second = content[1];
   if (
     second !== undefined &&
     ((content[0] === 0x00 && second < 0x80) ||
       (content[0] === 0xff && second >= 0x80))
   )
-    return fail(`${label} INTEGER is not minimally encoded.`);
+    tolerate(`${label} INTEGER is not minimally encoded.`);
 };
 
 const integerHex = (
@@ -259,6 +290,7 @@ const integerHex = (
   label: string,
 ): string => {
   requireIntegerContent(content, label);
+  if (content.length === 0) return "";
   let start = 0;
   while (start < content.length - 1 && content[start] === 0) start += 1;
   chargeDecodedName(budget, (content.length - start) * 2);
@@ -280,7 +312,7 @@ const requireBitStringContent = (content: Buffer, label: string): void => {
     (content.length === 1 && unused !== 0) ||
     ((content[content.length - 1] ?? 0) & ((1 << unused) - 1)) !== 0
   )
-    return fail(`${label} BIT STRING has invalid padding bits.`);
+    tolerate(`${label} BIT STRING has invalid padding bits.`);
 };
 
 const requireBitString = (
@@ -324,11 +356,11 @@ const decodeName = (
   const attributes: Attribute[] = [];
   for (const [rdnIndex, rdn] of sequence(node, "Name").entries()) {
     if (rdn.tag !== 0x31) return fail("Name RDN is not a SET.");
-    if (rdn.children.length === 0) return fail("Name RDN is empty.");
+    if (rdn.children.length === 0) tolerate("Name RDN is empty.");
     for (const attribute of rdn.children) {
       const parts = sequence(attribute, "AttributeTypeAndValue");
       if (parts.length !== 2)
-        return fail("AttributeTypeAndValue must have exactly two fields.");
+        tolerate("AttributeTypeAndValue must have exactly two fields.");
       const oidNode = parts[0];
       const valueNode = parts[1];
       if (
@@ -405,11 +437,13 @@ const validityTime = (node: Asn1BerNode, budget: DecodedNameBudget): string => {
   // Latin-1 maps each byte to one character, so no invalid byte can match.
   const text = node.content.toString("latin1");
   const [year = 0, ...rest] = form.exec(text)?.slice(1).map(Number) ?? [];
-  if (rest.length === 0)
-    return fail(`${label} validity instant is not ${layout}.`);
+  if (rest.length === 0) {
+    tolerate(`${label} validity instant is not ${layout}.`);
+    return text;
+  }
   const fullYear = node.tag === 0x17 ? year + (year < 50 ? 2000 : 1900) : year;
   if (!isCalendarInstant(fullYear, rest))
-    return fail(`${label} validity instant is not a calendar time.`);
+    tolerate(`${label} validity instant is not a calendar time.`);
   return text;
 };
 
@@ -441,7 +475,11 @@ const requireSubjectPublicKeyInfo = (node: Asn1BerNode): void => {
 const requireExtensions = (extensions: readonly Asn1BerNode[]): void => {
   const seen = new Set<string>();
   for (const extension of extensions) {
-    const fields = sequence(extension, "TBSCertificate extension");
+    if (extension.tag !== 0x30) {
+      tolerate("Expected SEQUENCE for TBSCertificate extension.");
+      continue;
+    }
+    const fields = extension.children;
     const extnId = fields[0];
     const critical = fields.length === 3 ? fields[1] : undefined;
     const extnValue = fields[fields.length - 1];
@@ -451,17 +489,19 @@ const requireExtensions = (extensions: readonly Asn1BerNode[]): void => {
       (critical !== undefined &&
         (critical.tag !== 0x01 || critical.content.length !== 1)) ||
       extnValue?.tag !== 0x04
-    )
-      return fail(
+    ) {
+      tolerate(
         "TBSCertificate extension is not an OID, optional BOOLEAN, and OCTET STRING.",
       );
+      continue;
+    }
     // X.690 11.1 requires DER TRUE=0xff; 11.5 omits DEFAULT FALSE.
     if (critical !== undefined && critical.content[0] !== 0xff)
-      return fail(
+      tolerate(
         "TBSCertificate extension critical must be omitted for FALSE or encoded as DER TRUE (0xff).",
       );
     const oid = decodeOid(extnId.content);
-    if (seen.has(oid)) return fail(`TBSCertificate repeats extension ${oid}.`);
+    if (seen.has(oid)) tolerate(`TBSCertificate repeats extension ${oid}.`);
     seen.add(oid);
   }
 };
@@ -478,7 +518,7 @@ const finishTbsCertificate = (
   const issuerUniqueId = children[cursor];
   if (issuerUniqueId?.tag === 0x81) {
     if (version < 1)
-      return fail("TBSCertificate issuerUniqueID requires version 2 or 3.");
+      tolerate("TBSCertificate issuerUniqueID requires version 2 or 3.");
     requireBitStringContent(
       issuerUniqueId.content,
       "TBSCertificate issuerUniqueID",
@@ -488,7 +528,7 @@ const finishTbsCertificate = (
   const subjectUniqueId = children[cursor];
   if (subjectUniqueId?.tag === 0x82) {
     if (version < 1)
-      return fail("TBSCertificate subjectUniqueID requires version 2 or 3.");
+      tolerate("TBSCertificate subjectUniqueID requires version 2 or 3.");
     requireBitStringContent(
       subjectUniqueId.content,
       "TBSCertificate subjectUniqueID",
@@ -497,16 +537,15 @@ const finishTbsCertificate = (
   }
   const extensions = children[cursor];
   if (extensions?.tag === 0xa3) {
-    if (version !== 2)
-      return fail("TBSCertificate extensions require version 3.");
+    if (version !== 2) tolerate("TBSCertificate extensions require version 3.");
     const body = extensions.children[0];
     if (
       extensions.children.length !== 1 ||
       body === undefined ||
       body.tag !== 0x30
     )
-      return fail("TBSCertificate extensions are not a SEQUENCE.");
-    requireExtensions(body.children);
+      tolerate("TBSCertificate extensions are not a SEQUENCE.");
+    else requireExtensions(body.children);
     cursor += 1;
   }
   if (cursor !== children.length)
@@ -554,8 +593,8 @@ export const parseCertificate = (
     // RFC 5280 4.1.2.1: v1(0), v2(1) or v3(2), one minimal octet each.
     const [value] = versionNumber.content;
     if (versionNumber.content.length !== 1 || value === undefined || value > 2)
-      return fail("TBSCertificate version is not v1, v2 or v3.");
-    version = value;
+      tolerate("TBSCertificate version is not v1, v2 or v3.");
+    version = versionNumber.content.length === 1 ? (value ?? 0) : 2;
     index = 1;
   }
   const serial = tbsChildren[index];
@@ -583,7 +622,7 @@ export const parseCertificate = (
     signatureAlgorithm.tag !== tbsSignature.tag ||
     !signatureAlgorithm.content.equals(tbsSignature.content)
   )
-    return fail(
+    tolerate(
       "Certificate signatureAlgorithm differs from the TBSCertificate signature.",
     );
   requireSubjectPublicKeyInfo(subjectPublicKeyInfo);
@@ -689,7 +728,7 @@ const parseSigner = (
       ? [3, "subjectKeyIdentifier"]
       : [1, "issuerAndSerialNumber"];
   if (version.content.length !== 1 || version.content[0] !== expected)
-    return fail(
+    tolerate(
       `SignerInfo version must be ${String(expected)} with ${identifier}.`,
     );
   let cursor = 3;
@@ -742,12 +781,14 @@ export interface ParsedSignedData {
   readonly certificates: readonly ParsedCertificate[];
   readonly signers: readonly ParsedSigner[];
   readonly teletexStringCompatibilityUsed: boolean;
+  /** Defects that were reported instead of refusing the payload. */
+  readonly defects: readonly string[];
 }
 
 const parseSignedData = (
   node: Asn1BerNode,
   names: DecodedNameBudget,
-): ParsedSignedData => {
+): Omit<ParsedSignedData, "defects"> => {
   const children = sequence(node, "SignedData");
   const [version, digestSet, encapContentInfo] = children;
   if (version === undefined || version.tag !== 0x02)
@@ -791,8 +832,9 @@ const parseSignedData = (
   };
 };
 
-/** Decode ContentInfo wrapping SignedData; other content types remain unsupported. */
-export const parsePkcs7SignedData = (root: Asn1BerNode): ParsedSignedData => {
+const parseContentInfo = (
+  root: Asn1BerNode,
+): Omit<ParsedSignedData, "defects"> => {
   const children = sequence(root, "ContentInfo");
   const type = children[0];
   const content = children[1];
@@ -813,4 +855,12 @@ export const parsePkcs7SignedData = (root: Asn1BerNode): ParsedSignedData => {
     remaining: MAX_DECODED_NAME_BYTES,
     teletexStringCompatibilityUsed: false,
   });
+};
+
+/** Decode ContentInfo wrapping SignedData; other content types remain unsupported. */
+export const parsePkcs7SignedData = (root: Asn1BerNode): ParsedSignedData => {
+  const { value, defects } = collectCertificateDefects(() =>
+    parseContentInfo(root),
+  );
+  return { ...value, defects };
 };

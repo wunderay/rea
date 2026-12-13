@@ -11,10 +11,7 @@ import {
   LEAF_CERTIFICATE,
 } from "../../../tests/fixtures/apkSignature/v1SignatureBlock.js";
 import { inspectPeCertificatesInputSchema } from "../../domain/native/peCertificates.js";
-import {
-  AnalysisTargetFailureError,
-  AnalysisResourceConstraintError,
-} from "../../domain/analysisErrorCore.js";
+import { AnalysisResourceConstraintError } from "../../domain/analysisErrorCore.js";
 import { peCertificateFixture } from "./PeCertificates.fixture.js";
 import { PeCertificatesProvider } from "./PeCertificatesProvider.js";
 
@@ -84,15 +81,15 @@ it.each([
   },
 );
 
-it("accepts shallower valid BER and refuses malformed BER as a malformed target", async () => {
+it("accepts shallower valid BER and reports malformed BER without refusing the file", async () => {
   expect((await inspect(encapsulated(1))).ok).toBe(true);
   const malformed = await inspect(Buffer.from([0x30, 0x03, 0x05]));
-  expect(malformed.ok).toBe(false);
-  if (malformed.ok) throw new Error("Expected malformed target refusal");
-  expect(malformed.error).toBeInstanceOf(AnalysisTargetFailureError);
-  expect(malformed.error).toMatchObject({
-    failure: { kind: "malformed", format: "pe-certificate-table" },
-  });
+  if (!malformed.ok) throw malformed.error;
+  expect(malformed.value.coverage.status).toBe("partial");
+  expect(malformed.value.entries[0]?.pkcs7).toBeNull();
+  expect(malformed.value.limitations).toContainEqual(
+    expect.stringMatching(/PKCS#7 signedData is malformed/u),
+  );
 });
 
 it.each([

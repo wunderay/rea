@@ -104,21 +104,21 @@ it("keeps the digest explanation when signer decoding exceeds its allowance", ()
   });
 });
 
-it("keeps the digest explanation when PKCS#7 parsing raises ParseFailureError", () => {
+it("keeps the digest explanation when PKCS#7 parsing reports a defect", () => {
   const signed = peCertificateFixture(false, pkcs7SignedDataFixture());
   // Corrupt CMS content while leaving the WIN_CERTIFICATE header intact so
   // reconstruction still restores the declared digest.
   signed[0x210] = (signed[0x210] ?? 0) ^ 0xff;
-  expect(() =>
-    parsePeCertificatesFromBytes(
-      signed,
-      { path: "/fixture", sha256: digest(signed), bytes: signed.length },
-      { path: "/fixture", max_file_bytes: signed.length, max_entries: 64 },
+  const report = parsePeCertificatesFromBytes(
+    signed,
+    { path: "/fixture", sha256: digest(signed), bytes: signed.length },
+    { path: "/fixture", max_file_bytes: signed.length, max_entries: 64 },
+  );
+  expect(report.coverage.status).toBe("partial");
+  expect(report.limitations).toContainEqual(
+    expect.stringMatching(
+      /^Certificate table defect: WIN_CERTIFICATE entry 0:/u,
     ),
-  ).toThrow(
-    expect.objectContaining({
-      name: "ParseFailureError",
-    }),
   );
   expect(
     explainPeSignedAfterPacking(signed, digest(unsignedFixture(false))),

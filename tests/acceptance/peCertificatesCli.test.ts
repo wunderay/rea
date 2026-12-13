@@ -10,10 +10,7 @@ import {
   pkcs7SignedDataIndefiniteEnvelopeFixture,
 } from "../../src/native/pe/PeCertificates.fixture.js";
 import { repeatedCertificateSignedData } from "../fixtures/peCertificateAllowance.js";
-import {
-  expectAdapterErrorParity,
-  parseMcpToolError,
-} from "../fixtures/mcpToolError.js";
+import { parseMcpToolError } from "../fixtures/mcpToolError.js";
 import { createTestTempDirectory } from "../fixtures/temporaryDirectory.js";
 import { cliTest } from "../support/cli/cliFixture.js";
 
@@ -41,11 +38,9 @@ cliTest(
     for (const { bytes, message, kind } of [
       { bytes: valid },
       { bytes: badLength, message: "dwLength exceeds", kind: "malformed" },
-      {
-        bytes: badAlignment,
-        message: "alignment padding is truncated",
-        kind: "truncated",
-      },
+      // A truncated final alignment gap is reported, not refused, so the
+      // second frame still reaches the entry limit.
+      { bytes: badAlignment },
     ]) {
       const expectedError =
         message === undefined
@@ -99,7 +94,7 @@ cliTest(
 );
 
 cliTest.for([false, true])(
-  "rejects incomplete certificate alignment and recovers through CLI/MCP (PE32+ = %s)",
+  "reads incomplete certificate alignment and reports it through CLI/MCP (PE32+ = %s)",
   async (plus, { cli }) => {
     const root = await createTestTempDirectory("rea-pe-alignment-cli-");
     const path = join(root, "signed.exe");
@@ -111,47 +106,30 @@ cliTest.for([false, true])(
     const truncated = Buffer.from(valid.subarray(0, valid.length - 1));
     truncated.writeUInt32LE(tableSize - 1, directoryAt + 4);
     await writeFile(path, truncated);
-    const invalid = await cli.run({
+    const inspected = await cli.run({
       arguments: ["inspect-pe-certificates", path, "--json"],
     });
-    const error = {
-      code: "unsupported_target",
-      details: {
-        operation: "inspect_pe_certificates",
-        failure_kind: "truncated",
-        format: "pe-certificate-table",
-      },
-    };
-    expect.soft(invalid.exitCode, invalid.stdout).toBe(1);
-    expect.soft(invalid.json).toMatchObject(error);
+    expect(inspected.exitCode, inspected.stderr).toBe(0);
     const call = await cli.sharedMcpCall!();
-    const rejected = await call("inspect_pe_certificates", { path });
-    expect.soft(rejected.isError, JSON.stringify(rejected)).toBe(true);
-    if (rejected.isError)
-      expect(parseMcpToolError(rejected).error).toMatchObject(error);
-    expect((await readFile(path)).equals(truncated)).toBe(true);
-    // The same session and selected path must recover after the source is
-    // repaired, preserving the complete source identity and payload facts.
-    await writeFile(path, valid);
-    const recovered = await cli.run({
-      arguments: ["inspect-pe-certificates", path, "--json"],
-    });
-    expect(recovered.exitCode, recovered.stderr).toBe(0);
     const response = await call("inspect_pe_certificates", { path });
     expect(response.isError, JSON.stringify(response)).not.toBe(true);
-    for (const value of [recovered.json, response.structuredContent]) {
+    for (const value of [inspected.json, response.structuredContent]) {
       const report = contract.outputSchema.parse(value).normalized_result;
-      expect(report.coverage.status).toBe("complete");
       expect(report.artifact.sha256).toBe(
-        createHash("sha256").update(valid).digest("hex"),
+        createHash("sha256").update(truncated).digest("hex"),
       );
       expect(report.entries[0]?.length).toBe(length);
+      expect(report.entries[0]?.pkcs7?.signers).toHaveLength(1);
+      expect(report.limitations).toContainEqual(
+        expect.stringContaining("alignment padding is truncated"),
+      );
     }
+    expect((await readFile(path)).equals(truncated)).toBe(true);
   },
 );
 
 cliTest.for([0x00, 0xff, null])(
-  "requires canonical extension critical encoding %s through CLI and MCP",
+  "reads and reports non-canonical extension critical encoding %s through CLI and MCP",
   async (critical, { cli }) => {
     const root = await createTestTempDirectory("rea-pe-cert-critical-");
     const path = join(root, "signed.exe");
@@ -182,39 +160,26 @@ cliTest.for([0x00, 0xff, null])(
     });
     const call = await cli.sharedMcpCall!();
     const response = await call("inspect_pe_certificates", { path });
-    const valid = critical === null || critical === 0xff;
-    expect(result.exitCode, result.stdout).toBe(valid ? 0 : 1);
-    if (valid)
-      expect(response.isError, JSON.stringify(response)).not.toBe(true);
-    else expect(response.isError, JSON.stringify(response)).toBe(true);
-    for (const value of [
-      result.json,
-      valid ? response.structuredContent : parseMcpToolError(response).error,
-    ]) {
-      if (valid) {
-        const report = contract.outputSchema.parse(value).normalized_result;
-        expect(report.coverage.status).toBe("complete");
-        expect(report.entries[0]?.pkcs7?.certificates[0]?.serial_hex).toBe(
-          "11223344",
-        );
-      } else {
-        expect(value).toMatchObject({
-          code: "unsupported_target",
-          details: {
-            operation: "inspect_pe_certificates",
-            failure_kind: "malformed",
-            format: "pe-certificate-table",
-            reason: expect.stringContaining("critical"),
-          },
-        });
-      }
+    const canonical = critical === null || critical === 0xff;
+    expect(result.exitCode, result.stdout).toBe(0);
+    expect(response.isError, JSON.stringify(response)).not.toBe(true);
+    for (const value of [result.json, response.structuredContent]) {
+      const report = contract.outputSchema.parse(value).normalized_result;
+      expect(report.coverage.status).toBe("complete");
+      expect(report.entries[0]?.pkcs7?.certificates[0]?.serial_hex).toBe(
+        "11223344",
+      );
+      const reported = report.limitations.some((line) =>
+        line.includes("critical"),
+      );
+      expect(reported).toBe(!canonical);
     }
     expect((await readFile(path)).equals(bytes)).toBe(true);
   },
 );
 
 cliTest(
-  "refuses an empty certificate RDN through both adapters",
+  "reads and reports an empty certificate RDN through both adapters",
   async ({ cli }) => {
     const root = await createTestTempDirectory("rea-pe-name-structure-");
     const path = join(root, "malformed.exe");
@@ -232,28 +197,23 @@ cliTest(
     const result = await cli.run({
       arguments: ["inspect-pe-certificates", path, "--json"],
     });
-    expect(result.exitCode, result.stdout).toBe(1);
-    expect(result.json).toMatchObject({
-      code: "unsupported_target",
-      details: {
-        operation: "inspect_pe_certificates",
-        failure_kind: "malformed",
-        format: "pe-certificate-table",
-        reason: expect.stringContaining("Name RDN"),
-      },
-    });
+    expect(result.exitCode, result.stdout).toBe(0);
     const call = await cli.sharedMcpCall!();
     const response = await call("inspect_pe_certificates", { path });
-    const mcpError = parseMcpToolError(response).error;
-    expect(mcpError.remediation.action).toContain("inspect_pe_certificates");
-    expectAdapterErrorParity(mcpError, result.json, "inspect_pe_certificates");
-    expect(response.structuredContent).toBeUndefined();
+    expect(response.isError, JSON.stringify(response)).not.toBe(true);
+    for (const value of [result.json, response.structuredContent]) {
+      const report = contract.outputSchema.parse(value).normalized_result;
+      expect(report.entries[0]?.pkcs7?.certificates[0]?.subject.text).toBe("");
+      expect(report.limitations).toContainEqual(
+        expect.stringContaining("Name RDN is empty"),
+      );
+    }
     expect((await readFile(path)).equals(bytes)).toBe(true);
   },
 );
 
 cliTest(
-  "rejects nonzero certificate signature padding through the public CLI",
+  "reads and reports nonzero certificate signature padding through the public CLI",
   async ({ cli }) => {
     const field = "signature";
     const root = await createTestTempDirectory("rea-pe-cert-bit-padding-");
@@ -270,16 +230,14 @@ cliTest(
     const invalid = await cli.run({
       arguments: ["inspect-pe-certificates", path, "--json"],
     });
-    expect(invalid.exitCode).toBe(1);
-    expect(invalid.json).toMatchObject({
-      code: "unsupported_target",
-      details: {
-        operation: "inspect_pe_certificates",
-        failure_kind: "malformed",
-        format: "pe-certificate-table",
-        reason: expect.stringContaining("padding"),
-      },
-    });
+    expect(invalid.exitCode, invalid.stderr).toBe(0);
+    const padded = contract.outputSchema.parse(invalid.json).normalized_result;
+    expect(padded.entries[0]?.pkcs7?.certificates[0]?.serial_hex).toBe(
+      "11223344",
+    );
+    expect(padded.limitations).toContainEqual(
+      expect.stringContaining("BIT STRING has invalid padding bits"),
+    );
     // Only zero the advertised unused bit; all ASN.1 lengths stay unchanged.
     const last = at + marker.length - 1;
     payload[last] = payload[last]! & 0xfe;
@@ -432,7 +390,7 @@ cliTest(
 );
 
 cliTest(
-  "rejects a non-minimal PKCS#7 content OID through the public CLI",
+  "reads and reports a non-minimal PKCS#7 content OID through the public CLI",
   async ({ cli }) => {
     const root = await createTestTempDirectory("rea-pe-cert-cli-oid-");
     const path = join(root, "nonminimal.exe");
@@ -447,15 +405,14 @@ cliTest(
     const result = await cli.run({
       arguments: ["inspect-pe-certificates", path, "--json"],
     });
-    expect(result.exitCode).toBe(1);
-    expect(result.json).toMatchObject({
-      code: "unsupported_target",
-      details: {
-        operation: "inspect_pe_certificates",
-        failure_kind: "malformed",
-        format: "pe-certificate-table",
-      },
-    });
+    expect(result.exitCode, result.stderr).toBe(0);
+    const report = contract.outputSchema.parse(result.json).normalized_result;
+    expect(report.entries[0]?.pkcs7?.content_type_oid).toBe(
+      "1.2.840.113549.1.7.2",
+    );
+    expect(report.limitations).toContainEqual(
+      expect.stringContaining("Non-minimal OBJECT IDENTIFIER component"),
+    );
   },
 );
 

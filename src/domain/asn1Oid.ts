@@ -9,6 +9,7 @@ export type Asn1OidError =
 export const decodeAsn1Oid = (
   content: Uint8Array,
   limits: { readonly bytes: number; readonly arcBytes: number },
+  options: { readonly acceptNonMinimal?: boolean } = {},
 ): Result<string, Asn1OidError> => {
   if (content.length === 0) return err({ kind: "empty" });
   if (content.length > limits.bytes)
@@ -21,7 +22,8 @@ export const decodeAsn1Oid = (
     if (arcBytes > limits.arcBytes)
       return err({ kind: "arc-limit", limit: limits.arcBytes });
     // X.690 8.19.2 requires minimal base-128 subidentifiers even in BER.
-    if (arcBytes === 1 && byte === 0x80) return err({ kind: "non-minimal" });
+    if (arcBytes === 1 && byte === 0x80 && options.acceptNonMinimal !== true)
+      return err({ kind: "non-minimal" });
     value = (value << 7n) | BigInt(byte & 0x7f);
     if ((byte & 0x80) !== 0) continue;
     if (arcs.length === 0) {

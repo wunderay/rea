@@ -15,6 +15,7 @@ import {
   pkcs7SignedDataIndefiniteEnvelopeFixture,
 } from "./PeCertificates.fixture.js";
 import {
+  collectCertificateDefects,
   parseCertificate,
   PeCertificateAsn1Failure,
   readAsn1,
@@ -34,6 +35,40 @@ const defaults = inspectPeCertificatesInputSchema.parse({
 });
 
 const parse = (bytes: Buffer) => parsePeCertificateFixture(bytes, defaults);
+
+type DefectPattern = RegExp | typeof PeCertificateAsn1Failure;
+
+const defectPattern = (pattern: DefectPattern): RegExp =>
+  pattern instanceof RegExp ? pattern : /./u;
+
+/** A certificate defect is named in the limitations and the table is still read. */
+const expectReported = async (
+  pending: Promise<{ readonly limitations: readonly string[] }>,
+  pattern: DefectPattern,
+  message?: string,
+): Promise<void> => {
+  const report = await pending;
+  expect(report.limitations, message).toContainEqual(
+    expect.stringMatching(
+      new RegExp(
+        `^Certificate table defect: .*${defectPattern(pattern).source}`,
+        "u",
+      ),
+    ),
+  );
+};
+
+/** A certificate decodes and reports the defect instead of refusing. */
+const expectCertificateDefect = (
+  decode: () => unknown,
+  pattern: DefectPattern,
+  message?: string,
+): void => {
+  const { defects } = collectCertificateDefects(decode);
+  expect(defects, message).toContainEqual(
+    expect.stringMatching(defectPattern(pattern)),
+  );
+};
 
 /** The certificate table parser's own refusal, with its parsed facts. */
 const tableFailure = (
@@ -178,7 +213,7 @@ it("refuses a signer that omits unsigned_attribute_oids", async () => {
 });
 
 it.each([false, true])(
-  "rejects a misaligned certificate table (PE32+ = %s)",
+  "reads a misaligned certificate table and reports it (PE32+ = %s)",
   async (plus) => {
     const aligned = peCertificateFixture(plus, undefined, undefined, true);
     expect((await parse(aligned)).coverage.status).toBe("complete");
@@ -188,9 +223,7 @@ it.each([false, true])(
       aligned.subarray(0x200),
     ]);
     shifted.writeUInt32LE(0x201, 0x98 + (plus ? 112 : 96) + 4 * 8);
-    await expect(parse(shifted)).rejects.toThrow(
-      /certificate table offset.*aligned/u,
-    );
+    await expectReported(parse(shifted), /certificate table offset.*aligned/u);
   },
 );
 
@@ -239,7 +272,7 @@ it("accepts only zero eight-byte alignment padding included in dwLength", async 
 });
 
 it.each([false, true])(
-  "rejects incomplete final alignment without rejecting complete entries (PE32+ = %s)",
+  "reads entries whose final alignment is incomplete and reports it (PE32+ = %s)",
   async (plus) => {
     for (const type of [0x0001, 0x0002]) {
       const gaps = new Set<number>();
@@ -262,8 +295,9 @@ it.each([false, true])(
           // Every advertised entry byte still exists; only its final
           // alignment range extends beyond the declared table.
           expect(length).toBeLessThanOrEqual(tableSize - missing);
-          await expect(parse(truncated)).rejects.toThrow(
-            tableFailure("truncated", /alignment padding is truncated/u),
+          await expectReported(
+            parse(truncated),
+            /alignment padding is truncated/u,
           );
         }
       }
@@ -310,22 +344,18 @@ it.each([false, true])(
   },
 );
 
-it("rejects nonzero or excessive bytes after the encoded PKCS#7 value", async () => {
+it("reports nonzero or excessive bytes after the encoded PKCS#7 value", async () => {
   const payload = pkcs7SignedDataFixture();
   const nonzero = peCertificateFixture(false, payload, 2, true);
   nonzero[0x200 + 8 + payload.length] = 1;
-  await expect(parse(nonzero)).rejects.toThrow(
-    /invalid PKCS#7 alignment padding/u,
-  );
+  await expectReported(parse(nonzero), /invalid PKCS#7 alignment padding/u);
 
   const extra = peCertificateFixture(
     false,
     Buffer.concat([payload, Buffer.alloc(8)]),
     2,
   );
-  await expect(parse(extra)).rejects.toThrow(
-    /invalid PKCS#7 alignment padding/u,
-  );
+  await expectReported(parse(extra), /invalid PKCS#7 alignment padding/u);
 });
 
 it("reads BER indefinite constructed ContentInfo and preserves certificate bytes", async () => {
@@ -380,14 +410,15 @@ it.each([
   ["primitive", 0x04],
   ["constructed", 0x24],
 ] as const)(
-  "rejects a high-bit four-octet BER length on a %s SignerInfo signature",
+  "reports a high-bit four-octet BER length on a %s SignerInfo signature",
   async (_kind, tag) => {
     const payload = pkcs7SignedDataFixture(
       "REA Fixture",
       "REA Tests",
       Buffer.from([tag, 0x84, 0x80, 0, 0, 0]),
     );
-    await expect(parse(peCertificateFixture(false, payload))).rejects.toThrow(
+    await expectReported(
+      parse(peCertificateFixture(false, payload)),
       /PKCS#7 signedData is malformed: ASN\.1 value exceeds its parent\./u,
     );
   },
@@ -475,11 +506,9 @@ it("rejects short and unaligned security directory sizes as truncated entries", 
   );
 });
 
-it("fails PKCS#7 payloads that are not signedData", async () => {
+it("reports PKCS#7 payloads that are not signedData and keeps reading", async () => {
   const bytes = peCertificateFixture(false, Buffer.from("not-pkcs7"), 0x0002);
-  await expect(parse(bytes)).rejects.toThrow(
-    tableFailure("malformed", /PKCS#7 signedData is malformed/u),
-  );
+  await expectReported(parse(bytes), /PKCS#7 signedData is malformed/u);
 });
 
 it("keeps unknown certificate types as payload hashes without PKCS#7 projection", async () => {
@@ -529,7 +558,7 @@ const SHA256_ALG = derSeq(
 const contentInfo = (signedData: Buffer) =>
   derSeq(SIGNED_DATA_OID, der(0xa0, signedData));
 
-it("rejects extra ContentInfo and signedData wrapper values", async () => {
+it("reports extra ContentInfo and signedData wrapper values", async () => {
   const valid = pkcs7SignedDataFixture();
   const root = readAsn1(valid);
   const type = root.children[0];
@@ -541,27 +570,30 @@ it("rejects extra ContentInfo and signedData wrapper values", async () => {
   const contentBytes = valid.subarray(content.start, content.end);
   const signedBytes = valid.subarray(signedData.start, signedData.end);
   const nul = der(0x05, Buffer.alloc(0));
-  await expect(
+  await expectReported(
     parse(peCertificateFixture(false, derSeq(typeBytes, contentBytes, nul))),
-  ).rejects.toThrow(/ContentInfo has unexpected trailing fields/u);
-  await expect(
+    /ContentInfo has unexpected trailing fields/u,
+  );
+  await expectReported(
     parse(
       peCertificateFixture(
         false,
         derSeq(typeBytes, der(0xa0, Buffer.concat([signedBytes, nul]))),
       ),
     ),
-  ).rejects.toThrow(/signedData content has unexpected trailing fields/u);
+    /signedData content has unexpected trailing fields/u,
+  );
 });
 
-it("fails signedData that omits encapContentInfo and signerInfos", async () => {
+it("reports signedData that omits encapContentInfo and signerInfos", async () => {
   const truncated = contentInfo(derSeq(derInt(1), derSet()));
-  await expect(parse(peCertificateFixture(false, truncated))).rejects.toThrow(
+  await expectReported(
+    parse(peCertificateFixture(false, truncated)),
     /encapContentInfo/u,
   );
 });
 
-it("fails a SignerInfo without its signature", async () => {
+it("reports a SignerInfo without its signature", async () => {
   const signer = derSeq(
     derInt(1),
     derSeq(derSeq(), derInt(1)),
@@ -571,12 +603,13 @@ it("fails a SignerInfo without its signature", async () => {
   const payload = contentInfo(
     derSeq(derInt(1), derSet(SHA256_ALG), derSeq(DATA_OID), derSet(signer)),
   );
-  await expect(parse(peCertificateFixture(false, payload))).rejects.toThrow(
+  await expectReported(
+    parse(peCertificateFixture(false, payload)),
     /signature OCTET STRING/u,
   );
 });
 
-it("fails a SignerInfo whose signature bytes were removed", async () => {
+it("reports a SignerInfo whose signature bytes were removed", async () => {
   const signer = derSeq(
     derInt(1),
     derSeq(derSeq(), derInt(1)),
@@ -587,16 +620,18 @@ it("fails a SignerInfo whose signature bytes were removed", async () => {
   const payload = contentInfo(
     derSeq(derInt(1), derSet(SHA256_ALG), derSeq(DATA_OID), derSet(signer)),
   );
-  await expect(parse(peCertificateFixture(false, payload))).rejects.toThrow(
+  await expectReported(
+    parse(peCertificateFixture(false, payload)),
     /signature OCTET STRING is empty/u,
   );
 });
 
-it("fails signedData whose signerInfos set is empty", async () => {
+it("reports signedData whose signerInfos set is empty", async () => {
   const payload = contentInfo(
     derSeq(derInt(1), derSet(SHA256_ALG), derSeq(DATA_OID), derSet()),
   );
-  await expect(parse(peCertificateFixture(false, payload))).rejects.toThrow(
+  await expectReported(
+    parse(peCertificateFixture(false, payload)),
     /no SignerInfo/u,
   );
 });
@@ -627,7 +662,7 @@ it("keeps subjectKeyIdentifier bytes on the signer", async () => {
     SHA256_ALG,
     der(0x04, Buffer.from([1])),
   );
-  await expect(
+  await expectReported(
     parse(
       peCertificateFixture(
         false,
@@ -641,7 +676,8 @@ it("keeps subjectKeyIdentifier bytes on the signer", async () => {
         ),
       ),
     ),
-  ).rejects.toThrow(/subjectKeyIdentifier is empty/u);
+    /subjectKeyIdentifier is empty/u,
+  );
   const wide = der(0x80, Buffer.alloc(MAX_DECODED_NAME_BYTES / 2 + 1, 0x11));
   await expect(
     parse(
@@ -668,7 +704,7 @@ it("keeps subjectKeyIdentifier bytes on the signer", async () => {
   ).rejects.toThrow(/decoded budget/u);
 });
 
-it("rejects a SignerInfo version that does not match its sid", async () => {
+it("reports a SignerInfo version that does not match its sid", async () => {
   const payload = (version: number, sid: Buffer) =>
     contentInfo(
       derSeq(
@@ -693,9 +729,10 @@ it("rejects a SignerInfo version that does not match its sid", async () => {
     [2, issuerAndSerial],
     [1, ski],
   ] as const)
-    await expect(
+    await expectReported(
       parse(peCertificateFixture(false, payload(version, sid))),
-    ).rejects.toThrow(/SignerInfo version must be [13] with/u);
+      /SignerInfo version must be [13] with/u,
+    );
   for (const [version, sid] of [
     [1, issuerAndSerial],
     [3, ski],
@@ -732,7 +769,7 @@ const serialName = derSeq(
   ),
 );
 
-it("rejects empty and non-minimal certificate serialNumber INTEGERs", () => {
+it("reports empty and non-minimal certificate serialNumber INTEGERs", () => {
   const certificate = (serial: readonly number[]) =>
     readAsn1(
       derSeq(
@@ -752,15 +789,16 @@ it("rejects empty and non-minimal certificate serialNumber INTEGERs", () => {
       ),
     );
   for (const serial of malformedSerials)
-    expect(
+    expectCertificateDefect(
       () => parseCertificate(certificate(serial)),
+      /TBSCertificate serialNumber INTEGER is (empty|not minimally)/u,
       JSON.stringify(serial),
-    ).toThrow(/TBSCertificate serialNumber INTEGER is (empty|not minimally)/u);
+    );
   for (const [serial, hex] of minimalSerials)
     expect(parseCertificate(certificate(serial)).serial_hex).toBe(hex);
 });
 
-it("rejects empty and non-minimal SignerInfo serialNumber INTEGERs", async () => {
+it("reports empty and non-minimal SignerInfo serialNumber INTEGERs", async () => {
   const payload = (serial: readonly number[]) =>
     contentInfo(
       derSeq(
@@ -779,11 +817,10 @@ it("rejects empty and non-minimal SignerInfo serialNumber INTEGERs", async () =>
       ),
     );
   for (const serial of malformedSerials)
-    await expect(
+    await expectReported(
       parse(peCertificateFixture(false, payload(serial))),
-      JSON.stringify(serial),
-    ).rejects.toThrow(
       /SignerInfo issuerAndSerialNumber serialNumber INTEGER is (empty|not minimally)/u,
+      JSON.stringify(serial),
     );
   for (const [serial, hex] of minimalSerials)
     expect(
@@ -792,7 +829,7 @@ it("rejects empty and non-minimal SignerInfo serialNumber INTEGERs", async () =>
     ).toBe(hex);
 });
 
-it("fails a truncated issuerAndSerialNumber instead of dropping the signer", async () => {
+it("reports a truncated issuerAndSerialNumber instead of dropping the signer silently", async () => {
   const signer = derSeq(
     derInt(1),
     derSeq(derSeq()),
@@ -803,7 +840,8 @@ it("fails a truncated issuerAndSerialNumber instead of dropping the signer", asy
   const payload = contentInfo(
     derSeq(derInt(1), derSet(SHA256_ALG), derSeq(DATA_OID), derSet(signer)),
   );
-  await expect(parse(peCertificateFixture(false, payload))).rejects.toThrow(
+  await expectReported(
+    parse(peCertificateFixture(false, payload)),
     /issuerAndSerialNumber is truncated/u,
   );
 });
@@ -986,7 +1024,8 @@ it.each(
     undefined,
     { [target]: malformed },
   );
-  await expect(parse(peCertificateFixture(false, payload))).rejects.toThrow(
+  await expectReported(
+    parse(peCertificateFixture(false, payload)),
     /Name RDN|AttributeTypeAndValue/u,
   );
 });
@@ -1066,7 +1105,8 @@ it.each(["signature", "public-key", "issuer-id", "subject-id"] as const)(
         ),
       );
     for (const invalid of [[1], [7], [1, 1], [7, 0x81]])
-      expect(() => parseCertificate(certificate(invalid))).toThrow(
+      expectCertificateDefect(
+        () => parseCertificate(certificate(invalid)),
         PeCertificateAsn1Failure,
       );
     for (const valid of [[0], [0, 0xff], [1, 0xfe], [7, 0x80]])
@@ -1076,7 +1116,7 @@ it.each(["signature", "public-key", "issuer-id", "subject-id"] as const)(
   },
 );
 
-it("rejects a certificate missing subjectPublicKeyInfo or signatureValue", async () => {
+it("reports a certificate missing subjectPublicKeyInfo or signatureValue", async () => {
   const issuer = directoryName(der(0x0c, Buffer.from("A")));
   const subject = directoryName(der(0x0c, Buffer.from("B")));
   const tbs = (withSpki: boolean) =>
@@ -1112,7 +1152,8 @@ it("rejects a certificate missing subjectPublicKeyInfo or signatureValue", async
       derSet(signer),
     ),
   );
-  await expect(parse(peCertificateFixture(false, payload))).rejects.toThrow(
+  await expectReported(
+    parse(peCertificateFixture(false, payload)),
     /signatureValue/u,
   );
   expect(() =>
@@ -1136,7 +1177,7 @@ it("rejects a certificate missing subjectPublicKeyInfo or signatureValue", async
   ).toThrow(/trailing fields/u);
 });
 
-it("accepts only RFC 5280 certificate versions and the fields each allows", () => {
+it("reports certificate versions and fields RFC 5280 does not allow", () => {
   const name = directoryName(der(0x0c, Buffer.from("Fixture")));
   const version = (value: number) => der(0xa0, derInt(value));
   const uniqueId = der(0x81, Buffer.from([0]));
@@ -1165,7 +1206,8 @@ it("accepts only RFC 5280 certificate versions and the fields each allows", () =
     [[], [extensions], /extensions require version 3/u],
     [[version(1)], [extensions], /extensions require version 3/u],
   ] as const)
-    expect(() => parseCertificate(certificate([...head], [...tail]))).toThrow(
+    expectCertificateDefect(
+      () => parseCertificate(certificate([...head], [...tail])),
       message,
     );
   for (const [head, tail] of [
@@ -1198,7 +1240,7 @@ it("rejects a UTF8String name that is not valid UTF-8", () => {
   ).toBe("commonName=é");
 });
 
-it("accepts only RFC 5280 UTC validity instants", () => {
+it("reports validity instants that are not RFC 5280 UTC instants", () => {
   const name = directoryName(der(0x0c, Buffer.from("Fixture")));
   const certificate = (notBefore: Buffer) =>
     readAsn1(
@@ -1223,7 +1265,8 @@ it("accepts only RFC 5280 UTC validity instants", () => {
     [0x18, Buffer.from("20250101000000.5Z")],
     [0x18, Buffer.from("20250101240000Z")],
   ] as const)
-    expect(() => parseCertificate(certificate(der(tag, content)))).toThrow(
+    expectCertificateDefect(
+      () => parseCertificate(certificate(der(tag, content))),
       PeCertificateAsn1Failure,
     );
   // UTCTime 00 is 2000, a leap year; GeneralizedTime carries 2050 onward.
@@ -1262,12 +1305,13 @@ it.each([
 // A DER form outside the decoder's coverage is not evidence of corrupt bytes:
 // the table reports it as unsupported, so a valid future file is never
 // blamed as malformed.
-it("refuses an unimplemented certificate name form as unsupported", async () => {
+it("reports an unimplemented certificate name form as unsupported", async () => {
   const payload = pkcs7SignedDataFixture(undefined, undefined, undefined, [], {
     subject: directoryName(der(0x1b, Buffer.from("name"))),
   });
-  await expect(parse(peCertificateFixture(false, payload))).rejects.toThrow(
-    tableFailure("unsupported", /Unsupported certificate name encoding/u),
+  await expectReported(
+    parse(peCertificateFixture(false, payload)),
+    /Unsupported certificate name encoding/u,
   );
 });
 
@@ -1360,7 +1404,7 @@ it.each([
   { units: [0xdfff] },
   { units: [0xd800, 0xdc00] },
 ])(
-  "rejects BMPString surrogate code units $units in certificate names",
+  "reports BMPString surrogate code units $units in certificate names",
   ({ units }) => {
     const content = Buffer.alloc(units.length * 2);
     units.forEach((unit, index) => content.writeUInt16BE(unit, index * 2));
@@ -1370,7 +1414,8 @@ it.each([
         directoryName(der(0x0c, Buffer.from("Subject"))),
       ),
     );
-    expect(() => parseCertificate(certificate)).toThrow(
+    expectCertificateDefect(
+      () => parseCertificate(certificate),
       PeCertificateAsn1Failure,
     );
   },
@@ -1467,7 +1512,7 @@ it.each([
   },
 );
 
-it("rejects a certificate whose signatureAlgorithm differs from its TBS signature", () => {
+it("reports a certificate whose signatureAlgorithm differs from its TBS signature", () => {
   const name = directoryName(der(0x0c, Buffer.from("Fixture")));
   const certificate = (outer: Buffer) =>
     readAsn1(
@@ -1484,7 +1529,8 @@ it("rejects a certificate whose signatureAlgorithm differs from its TBS signatur
     Buffer.concat([SHA256_ALG.subarray(2), der(0x05, Buffer.alloc(0))]),
   );
   for (const outer of [sha1, sha256WithNull])
-    expect(() => parseCertificate(certificate(outer))).toThrow(
+    expectCertificateDefect(
+      () => parseCertificate(certificate(outer)),
       /signatureAlgorithm differs from the TBSCertificate signature/u,
     );
   expect(
@@ -1492,7 +1538,7 @@ it("rejects a certificate whose signatureAlgorithm differs from its TBS signatur
   ).toBe("2.16.840.1.101.3.4.2.1");
 });
 
-it("rejects malformed and repeated certificate extensions", () => {
+it("reports malformed and repeated certificate extensions", () => {
   const name = directoryName(der(0x0c, Buffer.from("Fixture")));
   const certificate = (...extensions: Buffer[]) =>
     readAsn1(
@@ -1530,18 +1576,21 @@ it("rejects malformed and repeated certificate extensions", () => {
     derSeq(ski, skiValue, critical(0xff)),
     derSeq(ski, skiValue, der(0x05, Buffer.alloc(0))),
   ])
-    expect(() => parseCertificate(certificate(extension))).toThrow(
+    expectCertificateDefect(
+      () => parseCertificate(certificate(extension)),
       /TBSCertificate extension/u,
     );
-  expect(() =>
-    parseCertificate(
-      certificate(
-        derSeq(ski, skiValue),
-        derSeq(basicConstraints, basicConstraintsValue),
-        derSeq(ski, skiValue),
+  expectCertificateDefect(
+    () =>
+      parseCertificate(
+        certificate(
+          derSeq(ski, skiValue),
+          derSeq(basicConstraints, basicConstraintsValue),
+          derSeq(ski, skiValue),
+        ),
       ),
-    ),
-  ).toThrow(/repeats extension 2\.5\.29\.14/u);
+    /repeats extension 2\.5\.29\.14/u,
+  );
   expect(
     parseCertificate(
       certificate(
@@ -1553,7 +1602,7 @@ it("rejects malformed and repeated certificate extensions", () => {
 });
 
 it.each([[], [0x00, 0x01], [0xff, 0xff]].map((version) => ({ version })))(
-  "rejects malformed SignedData version INTEGER content $version",
+  "reports malformed SignedData version INTEGER content $version",
   async ({ version }) => {
     const original = pkcs7SignedDataFixture();
     const signed = readAsn1(original).children[1]!.children[0]!;
@@ -1565,7 +1614,8 @@ it.each([[], [0x00, 0x01], [0xff, 0xff]].map((version) => ({ version })))(
           .map((node) => original.subarray(node.start, node.end)),
       ),
     );
-    await expect(parse(peCertificateFixture(false, payload))).rejects.toThrow(
+    await expectReported(
+      parse(peCertificateFixture(false, payload)),
       /SignedData version INTEGER/u,
     );
   },
