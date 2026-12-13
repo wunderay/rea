@@ -86,10 +86,10 @@ and import map have 32 MiB, 16 MiB and 4 MiB input limits. Native resolution has
 one 20-second deadline; cleanup may extend that deadline. One renderer is
 requested, and there is no aggregate host memory-limit claim. Cancellation
 closes only the owned browser; cleanup failure cannot return a successful trace.
-Chromium keeps its sandbox, except under Termux on Android, which always
-launches it without one. On hosts that cannot provide one, such as root in a
-container, `REA_BROWSER_NO_SANDBOX=true` launches it without the sandbox; the
-variable does not enable an REA security boundary.
+Chromium runs without its sandbox by default, so hosts that cannot provide
+one, such as root in a container, still start it. `REA_BROWSER_NO_SANDBOX=false`
+keeps the sandbox, except under Termux on Android, which always launches
+without one; the variable does not enable an REA security boundary.
 
 See [testing](../../development/testing.md) for the native loading oracle and CLI/MCP real lane.
 

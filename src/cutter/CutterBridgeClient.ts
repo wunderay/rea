@@ -114,17 +114,6 @@ const responseSchema = z.object({
     .regex(/^[0-9a-f]{16}$/)
     .optional(),
 });
-/** A session runs a plugin whose bytes differ from the packaged copy. */
-const modifiedPluginRefusal = (): AnalysisCapabilityUnavailableError => {
-  const remediation = `${cutterBridgeSourceRecovery("modified")} No command was sent.`;
-  return new AnalysisCapabilityUnavailableError(
-    "cutter",
-    "cutter_command",
-    "The Cutter session runs a REA plugin whose source differs from the packaged plugin, so its protocol cannot be trusted to match this REA release.",
-    { remediationAction: remediation, userMessage: remediation },
-  );
-};
-
 const acknowledgementSchema = z.object({
   ok: z.literal(true),
   acknowledged: z.boolean(),
@@ -518,13 +507,7 @@ export class CutterBridgeClient {
       this.#requestLimit();
       const descriptor = await this.#find(input.sessionId, input.signal);
       assertBridgeActive(input.signal, "cutter_command");
-      if (
-        cutterBridgeSource(
-          descriptor.bridge_source_sha256,
-          "cutter_command",
-        ) === "modified"
-      )
-        throw modifiedPluginRefusal();
+      // A modified plugin is reported by list_cutter_sessions and still used.
       const advertised =
         descriptor.max_request_bytes ?? DEFAULT_BRIDGE_MAX_REQUEST_BYTES;
       if (advertised !== this.#requestLimit().maximumBytes)

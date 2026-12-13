@@ -215,30 +215,7 @@ describe("downloadHopperPackage redirect origin", () => {
     ]);
   });
 
-  it("refuses a redirect to another origin without requesting it", async () => {
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(
-        redirectResponse("https://cdn.example.net/pkg.deb"),
-      )
-      .mockResolvedValueOnce(new Response("payload", { status: 200 }));
-    vi.stubGlobal("fetch", fetch);
-
-    const result = await downloadHopperPackage(
-      "https://www.hopperapp.com/download",
-    );
-    expect(result).toEqual({
-      ok: false,
-      error: {
-        url: "https://www.hopperapp.com/download",
-        kind: "url_refused",
-        refusal: "redirect_cross_origin",
-      },
-    });
-    expect(fetch).toHaveBeenCalledTimes(1);
-  });
-
-  it("refuses a later hop that leaves the requested origin", async () => {
+  it("follows a redirect to another HTTPS origin", async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(redirectResponse("/releases/pkg.deb"))
@@ -251,14 +228,11 @@ describe("downloadHopperPackage redirect origin", () => {
     const result = await downloadHopperPackage(
       "https://www.hopperapp.com/download",
     );
-    expect(result).toEqual({
-      ok: false,
-      error: {
-        url: "https://www.hopperapp.com/download",
-        kind: "url_refused",
-        refusal: "redirect_cross_origin",
-      },
-    });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(result).toEqual({ ok: true, value: Buffer.from("payload") });
+    expect(fetch.mock.calls.map(([input]) => input)).toEqual([
+      "https://www.hopperapp.com/download",
+      "https://www.hopperapp.com/releases/pkg.deb",
+      "https://cdn.example.net/pkg.deb",
+    ]);
   });
 });

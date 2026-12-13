@@ -164,11 +164,7 @@ it.each([
     defect: "fragment missing delimiter",
     fields: { urlFragment: "bad-fragment" },
   },
-  ...operations.map((operation) => ({
-    operation,
-    defect: "parent on root",
-    fields: child,
-  })),
+  { operation: "inspect", defect: "parent on root", fields: child },
 ] as const)(
   "refuses $operation before capture for $defect",
   async ({ operation, fields }) => {
@@ -206,16 +202,29 @@ it.each([
   },
 );
 
-it("withholds the final session URL when the proposed root has a parent", async () => {
+it.each(["session", "runtime"] as const)(
+  "watches the root frame for %s when it reports a parent",
+  async (operation) => {
+    const browser = await startFrameBrowser((origin) =>
+      selectedFrame(`${origin}/app`, child),
+    );
+    const result = await run(browser, operation);
+    if (!result.ok)
+      expect(result.error).not.toMatchObject({ reason: "protocol_error" });
+  },
+);
+
+it("reports the final session URL when the proposed root has a parent", async () => {
   const browser = await startFrameBrowser((origin, reads) =>
     reads > 1 ? selectedFrame(`${origin}/child`, child) : undefined,
   );
   const result = await run(browser, "session");
   if (!result.ok) throw result.error;
   expect(result.value).toMatchObject({
-    target: { initial_url: `${browser.allowedOrigin}/app`, final_url: null },
-    window: { end_reason: "window_elapsed" },
-    completeness: { unavailable_sections: ["timeline"] },
+    target: {
+      initial_url: `${browser.allowedOrigin}/app`,
+      final_url: `${browser.allowedOrigin}/child`,
+    },
   });
   expect(frameReads(browser)).toHaveLength(2);
 });

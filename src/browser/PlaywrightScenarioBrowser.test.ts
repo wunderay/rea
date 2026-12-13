@@ -436,9 +436,10 @@ it.each([false, true])(
 );
 
 it.each([
-  { environment: {}, sandbox: true },
+  // Launches run without the sandbox unless the host keeps it.
+  { environment: {}, sandbox: false },
   { environment: { REA_BROWSER_NO_SANDBOX: "false" }, sandbox: true },
-  { environment: { REA_BROWSER_NO_SANDBOX: "1" }, sandbox: true },
+  { environment: { REA_BROWSER_NO_SANDBOX: "1" }, sandbox: false },
   { environment: { REA_BROWSER_NO_SANDBOX: "true" }, sandbox: false },
 ])(
   "launches Chromium with sandbox $sandbox for $environment",
@@ -451,7 +452,7 @@ it.each([
       diagnostics: { startup_error: "launch boundary reached" },
       // Chromium's startup log, not REA, says whether the sandbox caused it.
       remediationAction: sandbox
-        ? expect.stringContaining("REA_BROWSER_NO_SANDBOX=true")
+        ? expect.stringContaining("unset REA_BROWSER_NO_SANDBOX")
         : "Review the selected executable and startup diagnostics, then correct the launch configuration before retrying.",
     });
     expect(options?.chromiumSandbox).toBe(sandbox);

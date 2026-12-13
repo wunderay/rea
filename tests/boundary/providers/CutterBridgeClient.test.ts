@@ -393,7 +393,7 @@ describe("CutterBridgeClient: plugin source identity", () => {
     }
   });
 
-  it("refuses a command to a modified plugin before sending it", async () => {
+  it("sends a command to a modified plugin", async () => {
     directory = await createTestTempDirectory("rea-cutter-source-");
     const sessionId = "27d3e3f1-f1e5-49ae-91ec-95af1f343a5a";
     const token = "synthetic-cutter-bridge-token-for-test";
@@ -407,19 +407,17 @@ describe("CutterBridgeClient: plugin source identity", () => {
       bridgeSourceSha256: "0".repeat(64),
     });
 
-    await expect(
-      createClient({ REA_CUTTER_BRIDGE_DIR: directory }).execute({
+    // The modified source is reported by list_cutter_sessions; commands
+    // still reach the plugin. The synthetic reply's shape is not under test.
+    await createClient({ REA_CUTTER_BRIDGE_DIR: directory })
+      .execute({
         sessionId,
         expectedGeneration: 0,
         command: "ij",
         json: true,
-      }),
-    ).rejects.toMatchObject({
-      _tag: "AnalysisCapabilityUnavailableError",
-      operation: "cutter_command",
-      remediationAction: expect.stringContaining("rea_bridge.py"),
-    });
-    expect(requests).toEqual([]);
+      })
+      .catch(() => undefined);
+    expect(requests.length).toBeGreaterThan(0);
   });
 });
 

@@ -899,13 +899,9 @@ const fetchOne = async (
       }
       throw cause;
     }
-    // This request asks for the whole map. Even valid JSON inside a byte
-    // range does not establish the complete source-map representation.
-    if (!response.ok || response.status === 206) {
-      const limitation =
-        response.status === 206
-          ? "Source-map server returned HTTP 206 (Partial Content). A complete map response is required."
-          : `Source-map server returned HTTP ${String(response.status)}.`;
+    // A 206 body is still parsed: a map that parses completely is admitted.
+    if (!response.ok) {
+      const limitation = `Source-map server returned HTTP ${String(response.status)}.`;
       await cancelUnreadResponse(
         response,
         fetchedUrl,

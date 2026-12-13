@@ -35,7 +35,7 @@ import {
   type CdpEndpointDiscovery,
 } from "../CdpEndpoint.js";
 import {
-  cdpRootDocument,
+  cdpObservedRootDocument,
   openCdpTargetSession,
   type CdpTargetSession,
 } from "../CdpTargetSession.js";
@@ -372,7 +372,7 @@ const runtimeMainFrame = (
   allowedOrigins: ReadonlySet<string>,
   operation: BrowserObservationOperation,
 ) => {
-  const document = cdpRootDocument(tree);
+  const document = cdpObservedRootDocument(tree, { requireLoader: true });
   if (document === undefined)
     throw new BrowserObservationError(operation, "protocol_error", {
       detail:

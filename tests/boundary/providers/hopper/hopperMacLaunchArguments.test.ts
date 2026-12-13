@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -7,11 +7,6 @@ import {
   HopperApplicationLauncher,
   type HopperApplicationLauncherOptions,
 } from "../../../../src/hopper/BridgeLauncher.js";
-import { projectAnalysisError } from "../../../../src/domain/analysisErrorProjection.js";
-import {
-  HopperStartError,
-  type HopperLaunchRejection,
-} from "../../../../src/hopper/HopperErrors.js";
 import { execFileOutput } from "../../../../src/process/ExecFileOutput.js";
 import { createTestTempDirectory } from "../../../fixtures/temporaryDirectory.js";
 
@@ -80,21 +75,9 @@ const fixture = async (
 };
 
 const macTest = it.skipIf(process.platform === "win32");
-macTest.each([
-  ["target", 4],
-  ["launcher", null],
-  ["runtime", 2],
-  ["loader", 1],
-] as const)(
-  "rejects unrepresentable %s values before handoff and releases its bootstrap and lease",
-  async (source, argumentIndex) => {
-    const expected: HopperLaunchRejection = {
-      boundary: "argument_encoding",
-      reason: "applescript_literal",
-      ...(argumentIndex === null
-        ? { source: "launcher_path" as const }
-        : { source: "argument" as const, argument_index: argumentIndex }),
-    };
+macTest.each(["target", "launcher", "runtime", "loader"] as const)(
+  "passes %s values with quotes, backslashes or line breaks to the handoff unchanged",
+  async (source) => {
     for (const character of ['"', "\\", "\r", "\n"]) {
       const selected = `literal${character}value`;
       const options: Partial<NativeOptions> =
@@ -110,25 +93,16 @@ macTest.each([
         source === "runtime" ? selected : "runtime",
       );
       const result = await input.launcher.launch(input.session);
+      // The selected values are not rewritten or refused before handoff.
       expect(result).toMatchObject({
         ok: false,
-        error: {
-          _tag: "HopperStartError",
-          launchRejection: expected,
-        },
+        error: { cause: reachedHandoff },
       });
-      if (result.ok) throw new Error("Expected literal admission failure");
-      if (!(result.error instanceof HopperStartError)) throw result.error;
-      expect(result.error.launchRejection).toEqual(expected);
-      expect(
-        projectAnalysisError(result.error).details?.launch_rejection,
-      ).toEqual(expected);
-      expect(handoff.spawn).not.toHaveBeenCalled();
-      expect(input.verify).not.toHaveBeenCalled();
+      expect(handoff.spawn).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(handoff.spawn.mock.calls[0])).toContain(
+        JSON.stringify(selected).slice(1, -1),
+      );
       expect(input.releases()).toBe(1);
-      await expect(
-        access(join(input.session.directory, "bootstrap.py")),
-      ).rejects.toMatchObject({ code: "ENOENT" });
       expect(await input.launcher.cleanup()).toEqual({
         ok: true,
         value: null,

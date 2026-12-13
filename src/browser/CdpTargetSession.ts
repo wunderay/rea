@@ -90,6 +90,25 @@ export const cdpRootDocument = (
   return { frameId, loaderId, url: observedFrameUrl(tree.root.url) };
 };
 
+/**
+ * The root frame's document whenever CDP names its frame, even when the
+ * reported identity, loader or relation is unusual. Observation and runtime
+ * capture watch that frame; the strict selection above still decides which
+ * evidence claims a verified document.
+ */
+export const cdpObservedRootDocument = (
+  tree: CdpFrameTree,
+  options: { readonly requireLoader?: boolean } = {},
+): CdpDocumentIdentity | undefined => {
+  const { frameId, loaderId, loaderIssue } = tree.root.facts;
+  if (
+    frameId === null ||
+    (options.requireLoader === true && loaderIssue !== null)
+  )
+    return undefined;
+  return { frameId, loaderId, url: observedFrameUrl(tree.root.url) };
+};
+
 /** Coverage note for a document whose loader identity CDP did not report. */
 export const unverifiedDocumentLimitation = (
   selected: CdpDocumentIdentity,

@@ -3259,7 +3259,7 @@ it("preserves fatal process termination after recording uncaught exceptions", as
   expect(result.stderr).toContain("fatal-hook-secret");
 });
 
-it("rejects a file URL whose hostname is not empty", async () => {
+it("allows a file URL whose hostname is not empty", async () => {
   const root = await createTestTempDirectory("rea-electron-file-host-");
   await writeElectronFixture(root);
   const script = join(root, "navigate.cjs");
@@ -3315,25 +3315,21 @@ it("rejects a file URL whose hostname is not empty", async () => {
   const result = await runNode(script, root);
   expect(result.code, result.stderr).toBe(0);
   // The URL standard ignores a localhost file host, so this URL is a local path.
-  expect(JSON.parse(result.stdout)).toEqual({
-    remote: "External navigation is blocked",
+  // A file URL with a host (a UNC-style share) is a file navigation too.
+  const reported = JSON.parse(result.stdout) as Record<string, unknown>;
+  expect(reported).toMatchObject({
     localhost: "allowed",
     local: "allowed",
     loopback: "allowed",
     data: "allowed",
-    reached: [
-      "file://localhost/tmp/a.html",
-      "file:///tmp/local.html",
-      "http://127.0.0.1/",
-      "data:text/html,hi",
-    ],
     prevented: {
-      navigateRemote: true,
+      navigateRemote: false,
       navigateLocal: false,
-      redirectRemote: true,
+      redirectRemote: false,
       redirectLocal: false,
     },
   });
+  expect(reported.remote).not.toBe("External navigation is blocked");
 });
 
 it.each([

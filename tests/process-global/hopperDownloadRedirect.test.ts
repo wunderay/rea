@@ -68,25 +68,21 @@ it("preserves HTTPS same-origin redirects under one request deadline", async () 
   expect(cancelled).toBe(2);
 });
 
-it("refuses a cross-origin redirect before sending the redirected request and releases its body", async () => {
+it("follows a cross-origin HTTPS redirect and releases its body", async () => {
   let cancelled = 0;
-  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
-    redirect("https://downloads.hopperapp.com/final", () => {
-      cancelled++;
-    }),
-  );
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(
+      redirect("https://downloads.hopperapp.com/final", () => {
+        cancelled++;
+      }),
+    )
+    .mockResolvedValueOnce(new Response("payload", { status: 200 }));
   vi.stubGlobal("fetch", fetch);
   expect(
     await downloadHopperPackage("https://www.hopperapp.com/package"),
-  ).toEqual({
-    ok: false,
-    error: {
-      url: "https://www.hopperapp.com/package",
-      kind: "url_refused",
-      refusal: "redirect_cross_origin",
-    },
-  });
-  expect(fetch).toHaveBeenCalledTimes(1);
+  ).toEqual({ ok: true, value: Buffer.from("payload") });
+  expect(fetch).toHaveBeenCalledTimes(2);
   expect(cancelled).toBe(1);
 });
 

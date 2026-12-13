@@ -29,7 +29,7 @@ import {
 import { classifyCdpFrameUrl } from "./CdpCaptureDocuments.js";
 import { selectCdpFrameIdentity } from "./CdpFrameIdentity.js";
 import { CdpTargetDocument } from "./CdpTargetDocument.js";
-import { cdpRootDocument } from "./CdpTargetSession.js";
+import { cdpObservedRootDocument } from "./CdpTargetSession.js";
 import type { CdpCommandResult } from "./protocol/CdpCommands.js";
 import { observedFrameUrl, reportedFrameUrl } from "./protocol/CdpFrameTree.js";
 import {
@@ -82,7 +82,7 @@ export const observeCdpSession = async (
     allowedOrigins,
     operation: "observe_web_session",
   });
-  const selected = cdpRootDocument(initial);
+  const selected = cdpObservedRootDocument(initial);
   if (selected === undefined)
     throw new BrowserObservationError("observe_web_session", "protocol_error");
   const initialUrl = selected.url ?? "";
@@ -845,7 +845,7 @@ const captureFinalUrl = async (
     context.signal,
   );
   if (capture.scopeExcluded) return "target_left_scope";
-  if (cdpRootDocument(tree) === undefined) {
+  if (cdpObservedRootDocument(tree) === undefined) {
     capture.invalidateFinalUrl();
     return "window_elapsed";
   }

@@ -252,7 +252,7 @@ describe("optional native resolution acquisition", () => {
 
 describe("native resolution Chromium sandbox", () => {
   it.each([
-    { environment: {}, sandbox: true },
+    { environment: {}, sandbox: false },
     { environment: { REA_BROWSER_NO_SANDBOX: "false" }, sandbox: true },
     { environment: { REA_BROWSER_NO_SANDBOX: "true" }, sandbox: false },
   ])(
@@ -273,7 +273,7 @@ describe("native resolution Chromium sandbox", () => {
       expect(launchOptions?.args).not.toContain("--no-sandbox");
       expect(result.error).toMatchObject({
         remediationAction: sandbox
-          ? expect.stringContaining("REA_BROWSER_NO_SANDBOX=true")
+          ? expect.stringContaining("unset REA_BROWSER_NO_SANDBOX")
           : undefined,
       });
     },

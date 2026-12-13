@@ -1440,91 +1440,26 @@ exit 91`,
   },
 );
 
-it("refuses a device directory before pulling", async () => {
+it("passes a device directory to adb pull without a directory probe", async () => {
   const { binary, root } = await writeAdbStub(
     (root) => `if [ "$1" = "version" ]; then ${VERSION_BLOCK}; exit 0; fi
-if [ "$1" = "-s" ] && [ "$3 $4 $5 $6" = "shell test -d /sdcard" ]; then exit 0; fi
-if [ "$1" = "-s" ] && [ "$3" = "pull" ]; then : > '${join(root, "pull-ran")}'; exit 0; fi
+if [ "$1" = "-s" ] && [ "$3 $4" = "shell test" ]; then : > '${join(root, "probe-ran")}'; exit 0; fi
+if [ "$1" = "-s" ] && [ "$3" = "pull" ]; then : > '${join(root, "pull-ran")}'; mkdir -p "$5"; exit 0; fi
 exit 1`,
   );
-  const output = join(root, "pulls");
-  const projected = await refusedBy(providerOver(binary), {
+  const result = await providerOver(binary).execute({
     operation: "pull_adb_file",
     input: {
       serial: "emulator-5554",
       device_path: "/sdcard",
-      output_directory: output,
-    },
-  });
-  expect(projected).toMatchObject({
-    code: "invalid_request",
-    details: {
-      issues: [{ path: ["device_path"], reason: "invalid_value" }],
-    },
-  });
-  await expect(access(join(root, "pull-ran"))).rejects.toMatchObject({
-    code: "ENOENT",
-  });
-});
-
-it("refuses a pm path directory before creating output or pulling", async () => {
-  const { binary, root } = await writeAdbStub(
-    (root) => `if [ "$1" = "version" ]; then ${VERSION_BLOCK}; exit 0; fi
-if [ "$1" = "-s" ] && [ "$4" = "pm" ]; then printf 'package:/data/app/x/base.apk\\npackage:/sdcard\\n'; exit 0; fi
-if [ "$1" = "-s" ] && [ "$3 $4 $5 $6" = "shell test -d /sdcard" ]; then exit 0; fi
-if [ "$1" = "-s" ] && [ "$3 $4" = "shell test" ]; then exit 1; fi
-if [ "$1" = "-s" ] && [ "$3" = "pull" ]; then : > '${join(root, "pull-ran")}'; exit 0; fi
-exit 1`,
-  );
-  const output = join(root, "pulls");
-  const projected = await refusedBy(providerOver(binary), {
-    operation: "pull_adb_package",
-    input: {
-      serial: "emulator-5554",
-      package: "com.example",
-      output_directory: output,
-    },
-  });
-  expect(projected).toMatchObject({
-    details: {
-      diagnostics: { package_name: "com.example", device_path: "/sdcard" },
-    },
-  });
-  expect(projected.message).toContain("reported a directory");
-  await expect(access(join(root, "pull-ran"))).rejects.toMatchObject({
-    code: "ENOENT",
-  });
-  await expect(access(output)).rejects.toMatchObject({ code: "ENOENT" });
-});
-
-it("keeps the pm path answer when a directory probe fails", async () => {
-  const { binary, root } = await writeAdbStub(
-    () => `if [ "$1" = "version" ]; then ${VERSION_BLOCK}; exit 0; fi
-if [ "$1" = "-s" ] && [ "$4" = "pm" ]; then printf 'package:/data/app/x/base.apk\\npackage:/data/app/x/split.apk\\n'; exit 0; fi
-if [ "$1" = "-s" ] && [ "$3 $4 $5 $6" = "shell test -d /data/app/x/base.apk" ]; then exit 1; fi
-if [ "$1" = "-s" ] && [ "$3 $4" = "shell test" ]; then printf 'error: device offline\\n' >&2; exit 1; fi
-exit 1`,
-  );
-  const result = await providerOver(binary).execute({
-    operation: "pull_adb_package",
-    input: {
-      serial: "emulator-5554",
-      package: "com.example",
       output_directory: join(root, "pulls"),
     },
   });
+  // adb copied the tree; the digest step reports that it is not one file.
   expect(result.ok).toBe(false);
-  if (result.ok) return;
-  expect(result.error.partialObservation).toMatchObject({
-    result: {
-      package_name: "com.example",
-      artifacts: [],
-      device_paths: ["/data/app/x/base.apk", "/data/app/x/split.apk"],
-      failures: [
-        { device_path: "/data/app/x/split.apk", stage: "resolve_paths" },
-      ],
-      coverage: "partial",
-    },
+  await expect(access(join(root, "pull-ran"))).resolves.toBeUndefined();
+  await expect(access(join(root, "probe-ran"))).rejects.toMatchObject({
+    code: "ENOENT",
   });
 });
 

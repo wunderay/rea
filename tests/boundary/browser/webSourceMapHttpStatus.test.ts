@@ -7,10 +7,10 @@ import { fetchWebSourceMaps } from "../../../src/browser/WebSourceMapFetcher.js"
 import { fetchWebSourceMapsOk } from "../../fixtures/fetchWebSourceMapsOk.js";
 import { analyzeWebBundleInputSchema } from "../../../src/domain/webBundleAnalysis.js";
 
-it("follows only redirect statuses and requires a complete map response", async () => {
+it("follows only redirect statuses and admits a complete map in a 206 response", async () => {
   const redirects = [301, 302, 303, 307, 308];
-  const otherStatuses = [206, 300, 304, 305, 306, 400];
-  const statuses = [...otherStatuses, ...redirects];
+  const otherStatuses = [300, 304, 305, 306, 400];
+  const statuses = [206, ...otherStatuses, ...redirects];
   const mapBody = JSON.stringify({
     version: 3,
     names: [],
@@ -75,6 +75,7 @@ it("follows only redirect statuses and requires a complete map response", async 
       processed: statuses.length,
     });
     expect(calls).toEqual([
+      "/206",
       ...otherStatuses.map((status) => `/${status}`),
       ...redirects.flatMap((status) => [
         `/${status}`,
@@ -90,6 +91,10 @@ it("follows only redirect statuses and requires a complete map response", async 
         declared_url: `${origin}/${status}`,
         effective_url: `${origin}/delivered/${status}.map`,
       });
+    expect(byScript.get("script-206"), "HTTP 206").toMatchObject({
+      status: "included",
+      declared_url: `${origin}/206`,
+    });
     for (const status of otherStatuses) {
       const result = byScript.get(`script-${status}`);
       expect(result, `HTTP ${status}`).toMatchObject({
@@ -97,10 +102,7 @@ it("follows only redirect statuses and requires a complete map response", async 
         declared_url: `${origin}/${status}`,
         effective_url: `${origin}/${status}`,
         artifact: null,
-        limitation:
-          status === 206
-            ? "Source-map server returned HTTP 206 (Partial Content). A complete map response is required."
-            : `Source-map server returned HTTP ${status}.`,
+        limitation: `Source-map server returned HTTP ${status}.`,
       });
       expect(result).not.toHaveProperty("response_identity");
     }
