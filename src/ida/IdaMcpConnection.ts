@@ -122,7 +122,7 @@ const toolResultSchema = mcpToolResultSchema.extend({
     .optional(),
 });
 
-const IDA_MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
+const IDA_MAX_MESSAGE_BYTES = Number.MAX_SAFE_INTEGER;
 const IDA_STDERR_TAIL_BYTES = 16_384;
 
 /**

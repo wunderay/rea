@@ -4,7 +4,7 @@ import { buffer } from "node:stream/consumers";
 import { Readable } from "node:stream";
 import { deflateSync, gzipSync, inflateSync } from "node:zlib";
 
-import { expect, it, vi } from "vitest";
+import { expect, it, vi, afterAll } from "vitest";
 
 import {
   collectEntries,
@@ -24,6 +24,7 @@ import { projectAnalysisError } from "../domain/analysisErrorProjection.js";
 import {
   XML_ELEMENT_DEPTH_ALLOWANCE,
   XML_ELEMENT_DEPTH_LIMIT,
+  selectXmlElementDepthLimitForTesting,
 } from "../domain/xmlDocument.js";
 import { translateArtifactFailure } from "../resources/index.js";
 import { ArtifactEntryContentUnavailable } from "../resources/ArtifactReader.js";
@@ -33,6 +34,13 @@ import {
   createBoundedXarInflate,
   inflateXarMemberBytes,
 } from "./macosPkg/XarInflate.js";
+
+// Exercise the element-depth refusal at the former 1,024-level ceiling;
+// the shipped syntax check is unbounded.
+selectXmlElementDepthLimitForTesting(1024);
+afterAll(() => {
+  selectXmlElementDepthLimitForTesting();
+});
 
 vi.mock("./macosPkg/XarInflate.js", async (importOriginal) => {
   const actual =

@@ -3,7 +3,7 @@ import { expectXmlElementDepthRefusal } from "../../../tests/support/expectXmlEl
 import { createHash } from "node:crypto";
 import { lstat, open, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterAll } from "vitest";
 import {
   AnalysisArtifactChangedError,
   AnalysisCancelledError,
@@ -13,10 +13,20 @@ import {
 } from "../../domain/analysisErrorCore.js";
 import { projectAnalysisError } from "../../domain/analysisErrorProjection.js";
 import { inspectFirmwareVectorTableInputSchema } from "../../domain/firmware/firmwareVectorTable.js";
-import { XML_ELEMENT_DEPTH_LIMIT } from "../../domain/xmlDocument.js";
+import {
+  XML_ELEMENT_DEPTH_LIMIT,
+  selectXmlElementDepthLimitForTesting,
+} from "../../domain/xmlDocument.js";
 import { createTestTempDirectory } from "../../../tests/fixtures/temporaryDirectory.js";
 import { FirmwareVectorTableProvider } from "./FirmwareVectorTableProvider.js";
 import { expectAdjustableBudgetRefusal } from "../../../tests/support/expectAdjustableBudgetRefusal.js";
+
+// Exercise the element-depth refusal at the former 1,024-level ceiling;
+// the shipped syntax check is unbounded.
+selectXmlElementDepthLimitForTesting(1024);
+afterAll(() => {
+  selectXmlElementDepthLimitForTesting();
+});
 
 describe("FirmwareVectorTableProvider", () => {
   it("streams whole-file SHA-256 and reads only the bounded vector-table slice at non-zero offsets", async () => {

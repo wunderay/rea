@@ -611,7 +611,7 @@ it("reads a shared long ELF section name once without materializing its string t
   expect(observed.bytesRead).toBeLessThan(shnum * 64 + 1024);
 });
 
-it("refuses an excessive table count before reading or allocating the module table", async () => {
+it("refuses a table count past a selected module_count before reading or allocating the module table", async () => {
   const count = 100_001;
   const result = await locate(
     elfAppendedBunPayload(
@@ -622,10 +622,14 @@ it("refuses an excessive table count before reading or allocating the module tab
     throw new Error("Missing graph");
   const read = vi.fn(result.graph.data.read);
   await expect(
-    decodeBunModuleGraph({
-      ...result.graph,
-      data: { ...result.graph.data, read },
-    }),
+    decodeBunModuleGraph(
+      {
+        ...result.graph,
+        data: { ...result.graph.data, read },
+      },
+      // The default member count is unbounded; select the former default.
+      { ...DEFAULT_BUN_READER_LIMITS, module_count: 100_000 },
+    ),
   ).rejects.toMatchObject({
     reason: "limit",
     boundary: "capacity",

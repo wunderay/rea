@@ -1,15 +1,23 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, afterAll } from "vitest";
 import { projectAnalysisError } from "../../domain/analysisErrorProjection.js";
 import {
   XML_ELEMENT_DEPTH_ALLOWANCE,
   XML_ELEMENT_DEPTH_LIMIT,
+  selectXmlElementDepthLimitForTesting,
 } from "../../domain/xmlDocument.js";
 import { createTestTempDirectory } from "../../../tests/fixtures/temporaryDirectory.js";
 import * as scannerModule from "../../domain/firmware/firmwareLiteralPoolScanner.js";
 import { FIRMWARE_MMIO_BUDGETS } from "../../domain/firmware/firmwareMmio.js";
 import { FirmwareMmioProvider } from "./FirmwareMmioProvider.js";
+
+// Exercise the element-depth refusal at the former 1,024-level ceiling;
+// the shipped syntax check is unbounded.
+selectXmlElementDepthLimitForTesting(1024);
+afterAll(() => {
+  selectXmlElementDepthLimitForTesting();
+});
 
 const DEFAULTS = {
   scan_offset: 0,

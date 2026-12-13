@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterAll } from "vitest";
 import { build, buildBinary, type PlistValue } from "plist";
 import { AnalysisTargetFailureError } from "../../domain/analysisErrorCore.js";
 import { projectAnalysisError } from "../../domain/analysisErrorProjection.js";
@@ -18,7 +18,10 @@ import {
 } from "./KeyedArchiveReader.js";
 import { PlistNestingLimitError } from "../../domain/apple/plistValue.js";
 import { ParseFailureError } from "../../domain/parseFailure.js";
-import { XML_ELEMENT_DEPTH_LIMIT } from "../../domain/xmlDocument.js";
+import {
+  XML_ELEMENT_DEPTH_LIMIT,
+  selectXmlElementDepthLimitForTesting,
+} from "../../domain/xmlDocument.js";
 import {
   deepestDictionaryValue,
   deeplyNestedXmlPlist,
@@ -32,6 +35,13 @@ import {
   readBinaryPlistObjectTableLayout,
   writeBinaryPlistObjectOffset,
 } from "../../../tests/fixtures/binaryPlistObjectTable.js";
+
+// Exercise the element-depth refusal at the former 1,024-level ceiling;
+// the shipped syntax check is unbounded.
+selectXmlElementDepthLimitForTesting(1024);
+afterAll(() => {
+  selectXmlElementDepthLimitForTesting();
+});
 
 const archive = {
   $archiver: "NSKeyedArchiver",
@@ -1143,10 +1153,10 @@ describe("XML plist nesting preflight", () => {
 });
 
 describe("XML plist decode budget", () => {
-  it("refuses an XML document whose decoded representation exceeds the budget", () => {
-    // `<e/>` is 4 bytes. With number projection the preflight charges 4
-    // bytes of text per source byte plus 1,536 bytes per element. 346_000
-    // elements pass the 512 MiB budget, eight times the 64 MiB input cap.
+  it("does not preflight an XML document against the decode budget", () => {
+    // `<e/>` is 4 bytes. The former preflight charged 1,536 bytes per element
+    // and refused 346,000 elements against the 512 MiB budget. The document
+    // is not a keyed archive, so it fails for that reason instead.
     const xml = Buffer.from("<e/>".repeat(346_000));
     let failure: unknown;
     try {
@@ -1154,17 +1164,8 @@ describe("XML plist decode budget", () => {
     } catch (cause: unknown) {
       failure = cause;
     }
-    expect(isPlistDecodeBudgetFailure(failure)).toBe(true);
-    expect(failure).toMatchObject({
-      failure: {
-        format: "plist",
-        detail: expect.stringMatching(/keyed archive decode budget/u),
-        limit: {
-          name: "plist-decode-bytes",
-          maximum: 8 * 64 * 1024 * 1024,
-        },
-      },
-    });
+    expect(failure).toBeDefined();
+    expect(isPlistDecodeBudgetFailure(failure)).toBe(false);
   });
 
   it("decodes an OpenStep archive whose strings contain XML markup", () => {

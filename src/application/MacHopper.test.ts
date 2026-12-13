@@ -1,11 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  mkdir,
-  realpath,
-  symlink,
-  truncate,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
@@ -28,27 +22,23 @@ import {
   type MacHopperInstallHost,
 } from "./MacHopper.js";
 
-it("bounds the system host's Hopper minimum-version plist read", async () => {
+it("reads a Hopper minimum-version plist past the former 64 MiB input bound", async () => {
   const root = await createTestTempDirectory("rea-hopper-plist-input-");
   const app = join(root, "Hopper.app");
   const plist = join(app, "Contents", "Info.plist");
   await mkdir(join(app, "Contents"), { recursive: true });
-  await writeFile(
-    plist,
-    "<plist><dict><key>LSMinimumSystemVersion</key><string>13.0</string></dict></plist>",
-  );
+  const source =
+    "<plist><dict><key>LSMinimumSystemVersion</key><string>13.0</string></dict></plist>";
+  await writeFile(plist, source);
   const host = systemMacHopperInstallHost(root, {}, async () => "15.0");
 
   await expect(host.minimumSystemVersion(app)).resolves.toBe("13.0");
-  await truncate(plist, 64 * 1024 * 1024 + 1);
-  await expect(host.minimumSystemVersion(app)).rejects.toMatchObject({
-    name: "ParseFailureError",
-    kind: "limit",
-    failure: {
-      limit: { maximum: 64 * 1024 * 1024, required: 64 * 1024 * 1024 + 1 },
-    },
-    message: expect.stringContaining("67108864-byte input allowance"),
-  });
+  // Trailing whitespace takes the plist over the former allowance.
+  await writeFile(
+    plist,
+    source + " ".repeat(64 * 1024 * 1024 + 1 - Buffer.byteLength(source)),
+  );
+  await expect(host.minimumSystemVersion(app)).resolves.toBe("13.0");
 });
 
 it.skipIf(process.platform === "win32")(

@@ -30,7 +30,7 @@ export const observeWebSessionInputSchema = z.strictObject({
     .max(MAXIMUM_BROWSER_TIMELINE_RETAINED_BYTES)
     .optional()
     .describe(
-      "Byte allowance for armed timeline rows on this call. Omitted uses browser.timeline_retained_bytes, whose default is 8 MiB. Request identities use a separate counter.",
+      "Byte allowance for armed timeline rows on this call. Omitted uses browser.timeline_retained_bytes, which is unbounded by default. Request identities use a separate counter.",
     ),
 });
 export type ObserveWebSessionInput = z.infer<

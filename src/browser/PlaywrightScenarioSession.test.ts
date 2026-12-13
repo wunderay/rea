@@ -1661,9 +1661,41 @@ it("retains late opening failure cleanup after cancellation until the exact prof
   }
 });
 
+it.each(["launch", "connect"] as const)(
+  "waits on the initial navigation without a deadline in %s mode when command_timeout_ms is omitted",
+  async (mode) => {
+    vi.useFakeTimers();
+    const { cleanup, page } = fixture();
+    const request = browserScenarioSchema.parse(
+      mode === "launch" ? scenario : connectedScenario("allow"),
+    );
+    page.goto.mockImplementation(() => new Promise<never>(() => {}));
+    const controller = new AbortController();
+    try {
+      let settled = false;
+      const opening = PlaywrightScenarioSession.open(
+        request,
+        {},
+        { signal: controller.signal },
+      )
+        .catch((cause: unknown) => cause)
+        .finally(() => {
+          settled = true;
+        });
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(settled).toBe(false);
+      expect(cleanup.close).not.toHaveBeenCalled();
+      controller.abort(new Error("test finished"));
+      await vi.advanceTimersByTimeAsync(0);
+      await opening;
+    } finally {
+      await cleanup.cleanupLease.release();
+      vi.useRealTimers();
+    }
+  },
+);
+
 it.each([
-  { mode: "launch", selected: undefined, deadline: 20_000 },
-  { mode: "connect", selected: undefined, deadline: 20_000 },
   { mode: "launch", selected: 250, deadline: 250 },
   { mode: "connect", selected: 250, deadline: 250 },
 ] as const)(

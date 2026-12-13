@@ -41,17 +41,15 @@ export const MAXIMUM_GHIDRA_DECOMPILE_PAYLOAD_MIB = 2_047;
 
 /**
  * Alias states one JavaScript source's member-mutation phase may schedule by
- * default. Each state is retained until its query finishes, at roughly
- * 1–2 KiB, so the default stays well below the default 1 GiB worker heap.
- * Published bundles up to 395 KB schedule at most about 123,000 states.
+ * default. The phase is unbounded unless an operator lowers this setting, so
+ * no bundle is refused for scheduling many alias states.
  */
-export const DEFAULT_JAVASCRIPT_MEMBER_MUTATION_ALIAS_STATES = 524_288;
+export const DEFAULT_JAVASCRIPT_MEMBER_MUTATION_ALIAS_STATES =
+  Number.MAX_SAFE_INTEGER;
 
-/**
- * At about 2 KiB per retained state this is 16 GiB, the largest JavaScript
- * worker heap `max_heap_mb` admits; a larger allowance could only exhaust it.
- */
-export const MAXIMUM_JAVASCRIPT_MEMBER_MUTATION_ALIAS_STATES = 8_388_608;
+/** Largest alias-state allowance the setting admits. */
+export const MAXIMUM_JAVASCRIPT_MEMBER_MUTATION_ALIAS_STATES =
+  Number.MAX_SAFE_INTEGER;
 
 /** Native function-matching representation admitted when the setting is unset. */
 export const DEFAULT_NATIVE_MATCHING_REPRESENTATION_BYTES = 96 * 1024 * 1024;
@@ -371,12 +369,11 @@ export const MAXIMUM_AGENT_RESULT_BUDGET_BYTES = 10 * 1024 * 1024;
 export const MINIMUM_RESPONSE_BYTES = 10 * 1024 * 1024;
 
 /**
- * Default byte allowance for armed `observe_web_session` timeline rows.
- * Request-identity metadata uses `WEB_RUNTIME_LIMITS.retainedEventBytes` as
- * its own counter. The two counters start at the same 8 MiB and do not share
- * remaining room.
+ * Default byte allowance for armed `observe_web_session` timeline rows:
+ * unbounded unless a caller or setting selects one. Request-identity metadata
+ * uses `WEB_RUNTIME_LIMITS.retainedEventBytes` as its own counter.
  */
-export const DEFAULT_BROWSER_TIMELINE_RETAINED_BYTES = 8 * 1024 * 1024;
+export const DEFAULT_BROWSER_TIMELINE_RETAINED_BYTES = Number.MAX_SAFE_INTEGER;
 /** One byte is enough to refuse the next row. */
 export const MINIMUM_BROWSER_TIMELINE_RETAINED_BYTES = 1;
 /** Admission arithmetic stays inside a safe integer. */

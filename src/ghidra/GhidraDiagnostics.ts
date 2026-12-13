@@ -18,10 +18,10 @@ import type { GhidraTransportKind } from "./GhidraTransport.js";
 export const GHIDRA_PROCESS_DIAGNOSTIC_BYTES = 8 * 1024 * 1024;
 
 /**
- * Bytes of each retained stream an error carries: the latest output, where a
- * failure is reported. The 8 MiB retention stays for scanning, not delivery.
+ * Bytes of each retained stream an error carries: everything retained, so
+ * error diagnostics keep the whole launcher output.
  */
-export const GHIDRA_DIAGNOSTIC_EXCERPT_BYTES = 64 * 1024;
+export const GHIDRA_DIAGNOSTIC_EXCERPT_BYTES = 8 * 1024 * 1024;
 const LAUNCHER_LINE_CHARACTERS = 4096;
 
 /** A rejected caller input owns request output, not the launcher's history. */

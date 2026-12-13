@@ -7,8 +7,11 @@ import { build } from "plist";
 import { parseEvidence } from "../../../src/domain/evidence.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { deeplyNestedXmlPlist } from "../../fixtures/keyedArchiveXmlNesting.js";
-import { XML_ELEMENT_DEPTH_LIMIT } from "../../../src/domain/xmlDocument.js";
 import { cliTest } from "../../support/cli/cliFixture.js";
+
+// The former syntax ceiling; deep plists are still refused by the plist
+// nesting guard, which this depth exercises well past.
+const XML_ELEMENT_DEPTH_LIMIT = 1024;
 
 // The plist envelope and the innermost string sit outside the container chain.
 const syntaxLegalDepth = XML_ELEMENT_DEPTH_LIMIT - 2;

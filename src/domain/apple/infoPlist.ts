@@ -28,11 +28,8 @@ export const decodeInfoPlistValue = (
         plist,
         estimateBinaryPlistExpansion(plist, INFO_PLIST_DECODE_BYTES),
       )
-    : parseXmlPropertyList(
-        decodeXmlPlistText(plist),
-        MAX_PLIST_DEPTH,
-        INFO_PLIST_DECODE_BYTES,
-      );
+    : // XML and OpenStep Info.plists are read without a decode budget.
+      parseXmlPropertyList(decodeXmlPlistText(plist), MAX_PLIST_DEPTH);
   const { names, namesOmitted } = decoded.duplicateKeys;
   const repeated = keys.filter((key) => namesOmitted || names.includes(key));
   if (repeated.length > 0)

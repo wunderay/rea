@@ -835,10 +835,10 @@ it("keeps a namespaced entry name that matched by its leaf spelling", async () =
   }
 });
 
-it("refuses a read_bytes length over the per-call ceiling and delivers a full read at it", async () => {
-  // (10 MiB minimum MCP response - 64 KiB envelope reserve) / 4: two hex
-  // characters per byte, in both structuredContent and the text block.
-  const ceiling = 2_605_056;
+it("accepts a read_bytes length beyond the former per-call ceiling", async () => {
+  // The former ceiling was (10 MiB minimum MCP response - 64 KiB envelope
+  // reserve) / 4 = 2,605,056 bytes; one byte more now reaches the provider.
+  const length = 2_605_056 + 1;
   const reads: unknown[] = [];
   const harness = await connectGhidraMcp(
     "ghidra-read-bytes-ceiling",
@@ -848,9 +848,9 @@ it("refuses a read_bytes length over the per-call ceiling and delivers a full re
         ok(
           jsonValueSchema.parse({
             address: "0x401000",
-            requested_bytes: ceiling,
-            returned_bytes: ceiling,
-            bytes_hex: "ab".repeat(ceiling),
+            requested_bytes: length,
+            returned_bytes: length,
+            bytes_hex: "ab".repeat(length),
             complete: true,
           }),
         ),
@@ -860,31 +860,14 @@ it("refuses a read_bytes length over the per-call ceiling and delivers a full re
   try {
     const listed = await harness.mcp.listTools();
     const tool = listed.tools.find(({ name }) => name === "read_bytes");
-    expect(tool?.description).toContain(
-      "read a longer range as consecutive calls",
-    );
-    const refused = await harness.mcp.callTool({
+    expect(tool?.description).toContain("read as consecutive calls");
+    const result = await harness.mcp.callTool({
       name: "read_bytes",
-      arguments: { address: "0x401000", length: ceiling + 1 },
+      arguments: { address: "0x401000", length },
     });
-    const { error } = parseMcpToolError(refused);
-    expect(error).toMatchObject({
-      code: "invalid_request",
-      details: { issues: [expect.objectContaining({ path: ["length"] })] },
-    });
-    expect(JSON.stringify(error)).toContain(
-      "read a longer range as consecutive calls",
+    expect(result.isError, JSON.stringify(result).slice(0, 2000)).not.toBe(
+      true,
     );
-    expect(reads).toEqual([]);
-    // A complete read at the ceiling reaches the provider and is delivered.
-    const atCeiling = await harness.mcp.callTool({
-      name: "read_bytes",
-      arguments: { address: "0x401000", length: ceiling },
-    });
-    expect(
-      atCeiling.isError,
-      JSON.stringify(atCeiling).slice(0, 2000),
-    ).not.toBe(true);
     expect(reads).toHaveLength(1);
   } finally {
     await harness.close();

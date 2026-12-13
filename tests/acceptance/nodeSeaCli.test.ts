@@ -301,7 +301,7 @@ cliTest(
 );
 
 cliTest(
-  "refuses an empty-body SEA asset table over its record bound",
+  "reads an empty-body SEA asset table past the former 100,000-record bound",
   async ({ cli }) => {
     const root = await createTestTempDirectory("rea-sea-limit-cli-");
     const source = join(root, "application");
@@ -316,24 +316,19 @@ cliTest(
         }),
       }),
     );
+    // The member count is unbounded by default again. The complete inventory
+    // is larger than a CLI test-session frame, so this run uses its own
+    // process, with heap room to retain the inventory before printing it.
     const result = await cli.run({
       arguments: ["inspect-artifact", source, "--json"],
+      environment: { NODE_OPTIONS: "--max-old-space-size=8192" },
+      freshProcess: true,
     });
-    expect(result.exitCode).not.toBe(0);
-    expect(result.json).toMatchObject({
-      code: "resource_constraint",
-      retryable: false,
-      details: {
-        reason: "limit",
-        boundary: "capacity",
-        reader_limit: {
-          parameter: "artifact_limits.node_sea.asset_count",
-          effective_value: 100_000,
-          required_value: 100_001,
-          unit: "count",
-          can_increase: true,
-        },
-      },
-    });
+    expect(result.exitCode, result.stderr.slice(0, 2000)).toBe(0);
+    const { graph } = readArtifactInspection(result);
+    expect(graph.coverage.status).toBe("complete");
+    expect(graph.occurrences.some((row) => row.source_path === "a100000")).toBe(
+      true,
+    );
   },
 );

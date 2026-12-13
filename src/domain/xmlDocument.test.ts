@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
 import {
   XML_ELEMENT_DEPTH_LIMIT,
   declaredDocumentType,
@@ -9,7 +9,15 @@ import {
   xmlFirstChildTrimmedText,
   xmlTrimmedAttribute,
   xmlTrimmedDirectText,
+  selectXmlElementDepthLimitForTesting,
 } from "./xmlDocument.js";
+
+// Exercise the element-depth refusal at the former 1,024-level ceiling;
+// the shipped syntax check is unbounded.
+selectXmlElementDepthLimitForTesting(1024);
+afterAll(() => {
+  selectXmlElementDepthLimitForTesting();
+});
 
 it.each([
   '<root attr="�">😀 � &amp; &#xFFFD;</root>',
@@ -152,6 +160,17 @@ it("refuses element depth at the syntax check", () => {
       required: XML_ELEMENT_DEPTH_LIMIT + 1,
     },
   });
+});
+
+it("admits documents deeper than the former 1,024-level ceiling by default", () => {
+  selectXmlElementDepthLimitForTesting();
+  try {
+    const depth = 4096;
+    const source = "<e>".repeat(depth) + "</e>".repeat(depth);
+    expect(isWellFormedXml(source, { doctype: "reject" })).toBe(true);
+  } finally {
+    selectXmlElementDepthLimitForTesting(1024);
+  }
 });
 
 it("counts projected XML nodes before creating their DOM", () => {

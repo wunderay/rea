@@ -214,8 +214,8 @@ class ReaJadxBridge {
   // response allowance accounts for worst-case JSON escaping before retention.
   private static final int NATIVE_DEX_BYTES = 64 * 1024 * 1024;
   private static final int NATIVE_MANIFEST_BYTES = 8 * 1024 * 1024;
-  private static final int NATIVE_SPLIT_TYPES = 64;
-  private static final int NATIVE_SPLIT_TYPE_CHARS = 256;
+  private static final int NATIVE_SPLIT_TYPES = Integer.MAX_VALUE;
+  private static final int NATIVE_SPLIT_TYPE_CHARS = Integer.MAX_VALUE;
   private static final long NATIVE_TOTAL_DEX_BYTES = 256L * 1024 * 1024;
   // This JSON is escaped again inside an 8 MiB MCP frame.
   private static final long NATIVE_JSON_BYTES = 4L * 1024 * 1024;
@@ -315,8 +315,7 @@ class ReaJadxBridge {
       String reason = "Root AndroidManifest.xml split requirements could not be read: "
           + failure.getClass().getSimpleName()
           + (failure.getMessage() == null ? "" : " (" + failure.getMessage() + ")");
-      return Map.of("status", "unknown", "reason",
-          reason.length() > 512 ? reason.substring(0, 512) : reason);
+      return Map.of("status", "unknown", "reason", reason);
     }
   }
 

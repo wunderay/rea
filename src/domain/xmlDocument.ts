@@ -110,32 +110,48 @@ export const xmlTrimmedDirectText = (
 const XML_FORMAT = "xml";
 
 /**
- * Open elements `checkXmlSyntax` retains. saxes with `xmlns` walks that stack
- * for every start tag. 1024 is above the desktop XML view cap of 494 and the
- * plist nesting cap of 128, so those later guards still see a document they
- * accept. This release has no runtime override.
+ * Open elements `checkXmlSyntax` retains by default: unbounded, so every
+ * well-formed document reaches the format reader, whose own guards still
+ * apply.
  */
-export const XML_ELEMENT_DEPTH_LIMIT = 1024;
+const SHIPPED_XML_ELEMENT_DEPTH_LIMIT = Number.MAX_SAFE_INTEGER;
+
+/** Effective element-depth ceiling of the syntax check. */
+export let XML_ELEMENT_DEPTH_LIMIT = SHIPPED_XML_ELEMENT_DEPTH_LIMIT;
+
+/**
+ * Select a finite element-depth ceiling so tests can exercise the refusal
+ * path without building documents of the shipped depth. Call with no
+ * argument to restore the shipped value.
+ */
+export const selectXmlElementDepthLimitForTesting = (
+  limit: number = SHIPPED_XML_ELEMENT_DEPTH_LIMIT,
+): void => {
+  XML_ELEMENT_DEPTH_LIMIT = limit;
+};
 
 /** The syntax ceiling, reported as one fixed parser allowance. */
 export const XML_ELEMENT_DEPTH_ALLOWANCE = {
   name: "The XML element depth allowance",
   kind: "parser",
-  limit: XML_ELEMENT_DEPTH_LIMIT,
+  get limit(): number {
+    return XML_ELEMENT_DEPTH_LIMIT;
+  },
   unit: "levels",
 } as const satisfies FixedAllowance & {
   readonly limit: number;
   readonly unit: string;
 };
 
-const xmlDepthRecovery = fixedAllowanceOptions(
-  XML_ELEMENT_DEPTH_ALLOWANCE.name,
-  XML_ELEMENT_DEPTH_ALLOWANCE.kind,
-  {
-    limit: XML_ELEMENT_DEPTH_ALLOWANCE.limit,
-    unit: XML_ELEMENT_DEPTH_ALLOWANCE.unit,
-  },
-);
+const xmlDepthRecovery = () =>
+  fixedAllowanceOptions(
+    XML_ELEMENT_DEPTH_ALLOWANCE.name,
+    XML_ELEMENT_DEPTH_ALLOWANCE.kind,
+    {
+      limit: XML_ELEMENT_DEPTH_ALLOWANCE.limit,
+      unit: XML_ELEMENT_DEPTH_ALLOWANCE.unit,
+    },
+  );
 
 /** How XML failed: ill-formed syntax, a refused DOCTYPE, or the element-depth ceiling. */
 export type XmlParseFailure =
@@ -200,7 +216,7 @@ export const xmlElementDepthConstraint = (
   if (!isXmlElementDepthLimit(cause)) return undefined;
   return parseLimitConstraint(operation, "memory", cause, {
     ...(path === undefined ? {} : { path }),
-    ...xmlDepthRecovery,
+    ...xmlDepthRecovery(),
   });
 };
 

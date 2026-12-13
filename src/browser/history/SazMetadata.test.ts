@@ -1,9 +1,17 @@
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
 import {
   XML_ELEMENT_DEPTH_ALLOWANCE,
   XML_ELEMENT_DEPTH_LIMIT,
+  selectXmlElementDepthLimitForTesting,
 } from "../../domain/xmlDocument.js";
 import { decodeSazMetadata } from "./SazMetadata.js";
+
+// Exercise the element-depth refusal at the former 1,024-level ceiling;
+// the shipped syntax check is unbounded.
+selectXmlElementDepthLimitForTesting(1024);
+afterAll(() => {
+  selectXmlElementDepthLimitForTesting();
+});
 
 it("reports a declared legacy XML encoding as unsupported", () => {
   expect(() =>

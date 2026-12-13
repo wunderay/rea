@@ -535,7 +535,7 @@ release it. Active request identity metadata uses the existing 8 MiB retained-ev
 allowance as its own counter; exhaustion fails the observation explicitly
 instead of guessing scope. Armed timeline rows keep a separate counter.
 Each row counts its retained strings plus a fixed overhead for its numbers.
-That counter defaults to the same 8 MiB (`browser.timeline_retained_bytes`).
+That counter is unbounded by default (`browser.timeline_retained_bytes`).
 One call can pass `timeline_retained_bytes` (CLI `--timeline-retained-bytes`).
 A running REA changes the default for later calls with
 `update_analysis_settings`. The range is 1 to `Number.MAX_SAFE_INTEGER`.

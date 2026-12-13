@@ -1,7 +1,7 @@
 import { expectZipEnumerationEntryLimit } from "../../tests/support/expectZipEnumerationEntryLimit.js";
 import { expectXmlElementDepthRefusal } from "../../tests/support/expectXmlElementDepthRefusal.js";
 import { ParseFailureError } from "../domain/parseFailure.js";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi, afterAll } from "vitest";
 import { fixtureArtifact } from "../../tests/fixtures/artifactEvidence.js";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -27,9 +27,19 @@ import {
 import { ArtifactReaderFailure } from "../resources/index.js";
 import { NUPKG_LIMITATIONS, parseNugetNupkg } from "./NugetNupkgParser.js";
 import { bufferByteSource } from "../domain/byteSource.js";
-import { XML_ELEMENT_DEPTH_LIMIT } from "../domain/xmlDocument.js";
+import {
+  XML_ELEMENT_DEPTH_LIMIT,
+  selectXmlElementDepthLimitForTesting,
+} from "../domain/xmlDocument.js";
 import { createTestTempDirectory } from "../../tests/fixtures/temporaryDirectory.js";
 import { NugetNupkgProvider } from "./NugetNupkgProvider.js";
+
+// Exercise the element-depth refusal at the former 1,024-level ceiling;
+// the shipped syntax check is unbounded.
+selectXmlElementDepthLimitForTesting(1024);
+afterAll(() => {
+  selectXmlElementDepthLimitForTesting();
+});
 
 const defaults = inspectNugetNupkgInputSchema.parse({
   path: "/artifacts/Demo.Package.nupkg",

@@ -40,7 +40,7 @@ import {
 } from "../process/RegularFileRead.js";
 
 /** Match the native plist inspector's input allowance, independent of decoding. */
-const BUNDLE_INFO_PLIST_INPUT_BYTES = 64 * 1024 * 1024;
+const BUNDLE_INFO_PLIST_INPUT_BYTES = Number.MAX_SAFE_INTEGER;
 
 const bundlePlistCancellation = (reason: unknown): AnalysisCancelledError =>
   cancelledBy("resolve_binary_target", carriedReason(reason));

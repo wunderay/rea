@@ -53,7 +53,7 @@ it.each([
   },
 );
 
-it("reports an oversized Info.plist as an input refusal before decoding", async () => {
+it("reads an Info.plist larger than the former 64 MiB input allowance", async () => {
   const root = await createTestTempDirectory("rea-app-plist-input-");
   const bundle = join(root, "Fixture.app");
   const plist = join(bundle, "Contents", "Info.plist");
@@ -61,20 +61,16 @@ it("reports an oversized Info.plist as an input refusal before decoding", async 
   await writeFile(plist, "");
   await truncate(plist, 64 * 1024 * 1024 + 1);
 
-  expect(await resolveAppleBundleExecutable(bundle)).toMatchObject({
+  // The whole file is read and decoded; NUL padding is not a plist.
+  const result = await resolveAppleBundleExecutable(bundle);
+  expect(result).toMatchObject({
     ok: false,
     error: {
       path: plist,
-      reason: expect.stringContaining("67108864-byte input allowance"),
-      cause: {
-        name: "ParseFailureError",
-        kind: "limit",
-        failure: {
-          limit: { maximum: 64 * 1024 * 1024, required: 64 * 1024 * 1024 + 1 },
-        },
-      },
+      reason: expect.stringContaining("malformed"),
     },
   });
+  expect(result.ok ? "" : result.error.reason).not.toContain("input allowance");
 });
 
 describe("app bundle Info.plist magic", () => {
@@ -112,7 +108,7 @@ describe("app bundle Info.plist magic", () => {
 });
 
 describe("app bundle Info.plist decode budget", () => {
-  it("refuses an XML Info.plist whose decoded representation exceeds the budget", async () => {
+  it("decodes an XML Info.plist larger than the former 16 MiB representation budget", async () => {
     const root = await createTestTempDirectory("rea-app-plist-budget-");
     const bundle = join(root, "Fixture.app");
     const plistPath = join(bundle, "Contents", "Info.plist");
@@ -126,11 +122,8 @@ describe("app bundle Info.plist decode budget", () => {
 
     const result = await resolveAppleBundleExecutable(bundle);
     expect(result).toMatchObject({
-      ok: false,
-      error: {
-        constraint: "bundle_info_plist_decode_budget_exceeded",
-        reason: expect.stringContaining("16 MiB"),
-      },
+      ok: true,
+      value: { executable, infoPlist: plistPath },
     });
   });
 });

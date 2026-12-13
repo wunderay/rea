@@ -1,12 +1,22 @@
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
 
 import {
   MACOS_PKG_MAX_TOC_FILES,
   MACOS_PKG_MAX_TOC_PATH_BYTES,
   MACOS_PKG_MAX_TOC_XML_NODES,
 } from "../../domain/macosPkgFormat.js";
-import { XML_ELEMENT_DEPTH_LIMIT } from "../../domain/xmlDocument.js";
+import {
+  XML_ELEMENT_DEPTH_LIMIT,
+  selectXmlElementDepthLimitForTesting,
+} from "../../domain/xmlDocument.js";
 import { parseXarTocXml } from "./XarToc.js";
+
+// Exercise the element-depth refusal at the former 1,024-level ceiling;
+// the shipped syntax check is unbounded.
+selectXmlElementDepthLimitForTesting(1024);
+afterAll(() => {
+  selectXmlElementDepthLimitForTesting();
+});
 
 const toc = (body: string): Buffer =>
   Buffer.from(`<?xml version="1.0"?><xar><toc>${body}</toc></xar>`);

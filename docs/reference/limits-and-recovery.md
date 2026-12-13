@@ -653,16 +653,12 @@ JSON values stop at `MAX_JSON_DEPTH` (1000) in
 "JSON value exceeds maximum nesting depth of 1000. This release has no runtime
 override."
 
-XML syntax refuses element depth above 1024 (`xml-element-depth`) in
-[`xmlDocument.ts`](https://github.com/morluto/rea/blob/main/src/domain/xmlDocument.ts).
-saxes walks the open-element stack for every start tag, so an unbounded
-document is quadratic work before a later format guard runs. 1024 is above the
-desktop XML view cap of 494 and the plist nesting cap of 128, so those later
-guards still see a document they accept. This release has no runtime override.
-Callers see the fixed allowance "The XML element depth allowance" (1024
-levels). A provider that still holds the parse failure also reports
-`details.reported_limits.boundary` `xml-element-depth`. A deeper document
-fails at the syntax check and does not reach the plist nesting limit.
+The XML syntax check in
+[`xmlDocument.ts`](https://github.com/morluto/rea/blob/main/src/domain/xmlDocument.ts)
+does not bound element depth, so every well-formed document reaches its format
+reader, whose own guards (such as the plist nesting cap of 128) still apply.
+saxes walks the open-element stack for every start tag, so very deep documents
+cost quadratic work at the syntax check.
 
 Image4 DER parsing refuses four representation allowances. The Image4 DER depth
 allowance is 32 levels. The Image4 DER element allowance is 4096 elements. The
@@ -935,7 +931,7 @@ bytes also count toward `artifact_limits.expanded_bytes`. See
 [Lua precompiled chunks](../guides/artifacts/lua-bytecode.md).
 
 `artifact.member_count` (launch seed `REA_ARTIFACT_MEMBER_COUNT`, default
-100,000, range 1 to 2,147,483,647) is the session default for the per-call
+2,147,483,647, range 1 to 2,147,483,647) is the session default for the per-call
 member counts `bun.module_count`, `dotnet_bundle.entry_count`,
 `node_sea.asset_count`, `deno.vfs_entries`, `zip.member_count`, `ar.header_count`, and
 `dotnet_resources.resource_count` and `dotnet_assembly.resource_count`. An explicit `artifact_limits`

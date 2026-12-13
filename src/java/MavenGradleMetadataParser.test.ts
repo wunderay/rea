@@ -3,7 +3,7 @@ import { ParseFailureError } from "../domain/parseFailure.js";
 import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi, afterAll } from "vitest";
 import { SaxesParser } from "saxes";
 import { DOMParser } from "@xmldom/xmldom";
 import { createTestTempDirectory } from "../../tests/fixtures/temporaryDirectory.js";
@@ -14,8 +14,18 @@ import {
 } from "./MavenGradleMetadata.fixture.js";
 import { MavenGradleMetadataProvider } from "./MavenGradleMetadataProvider.js";
 import { projectAnalysisError } from "../domain/analysisErrorProjection.js";
-import { XML_ELEMENT_DEPTH_LIMIT } from "../domain/xmlDocument.js";
+import {
+  XML_ELEMENT_DEPTH_LIMIT,
+  selectXmlElementDepthLimitForTesting,
+} from "../domain/xmlDocument.js";
 import { parseMavenGradleMetadata } from "./MavenGradleMetadataParser.js";
+
+// Exercise the element-depth refusal at the former 1,024-level ceiling;
+// the shipped syntax check is unbounded.
+selectXmlElementDepthLimitForTesting(1024);
+afterAll(() => {
+  selectXmlElementDepthLimitForTesting();
+});
 
 const parse = (source: string, path = "/artifacts/pom.xml") => {
   const bytes = Buffer.from(source, "utf8");

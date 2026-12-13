@@ -7,11 +7,7 @@ import {
 } from "./analysisProfile.js";
 import { buildCallPath } from "./callPath.js";
 import { combineFunctionRelationshipCoverage } from "./functionCallCoverage.js";
-import {
-  CALL_PATH_REPRESENTATION_BUDGET_BYTES,
-  callPathResultSchema,
-  type CallPathInput,
-} from "./callPathSchemas.js";
+import { callPathResultSchema, type CallPathInput } from "./callPathSchemas.js";
 import {
   createEvidence,
   type Evidence,
@@ -1088,28 +1084,17 @@ describe("call path enumeration capacity", () => {
 });
 
 describe("call path representation budget", () => {
-  it("stops before the cited shortest-path representation exceeds its byte budget", () => {
-    const graph = lattice(18);
-    const result = latticePath(graph, { max_paths: 1_000_000 });
-    expect(result.total_shortest_paths).toBe(shortestPathTotal(18));
-    expect(result.paths_limited_by_bytes).toBe(true);
-    expect(result.paths_truncated).toBe(true);
-    expect(Buffer.byteLength(JSON.stringify(result.paths))).toBeLessThanOrEqual(
-      CALL_PATH_REPRESENTATION_BUDGET_BYTES,
-    );
-    // Every lattice path serializes to the same size, so exact accounting
-    // stops only when one more path and its separator would not fit.
-    const used = Buffer.byteLength(JSON.stringify(result.paths));
-    const onePath = Buffer.byteLength(JSON.stringify(result.paths[0]));
-    expect(CALL_PATH_REPRESENTATION_BUDGET_BYTES - used).toBeLessThan(
-      onePath + 1,
-    );
+  it("returns every selected shortest path without a byte budget", () => {
+    const graph = lattice(4);
+    const result = latticePath(graph, { max_paths: 1_000 });
+    expect(result.total_shortest_paths).toBe(shortestPathTotal(4));
+    expect(result.paths).toHaveLength(shortestPathTotal(4));
+    expect(result.paths_limited_by_bytes).toBe(false);
+    expect(result.paths_truncated).toBe(false);
   });
 
-  it("returns the first shortest path and bounds the paths after it", () => {
-    // Two shortest paths, each larger than the whole budget: the first is
-    // returned, and the budget stops the second.
-    const oversizedName = "n".repeat(CALL_PATH_REPRESENTATION_BUDGET_BYTES);
+  it("returns shortest paths larger than the former 2 MiB paths-field budget", () => {
+    const oversizedName = "n".repeat(3 * 1024 * 1024);
     const functions = [
       observe("0x1000", ["0x2000", "0x3000"], "rea-workflow", {
         name: oversizedName,
@@ -1127,11 +1112,14 @@ describe("call path representation budget", () => {
       status: "found",
       shortest_hops: 2,
       total_shortest_paths: 2,
-      paths_truncated: true,
-      paths_limited_by_bytes: true,
+      paths_truncated: false,
+      paths_limited_by_bytes: false,
     });
     expect(
       result.paths.map(({ nodes }) => nodes.map(({ address }) => address)),
-    ).toEqual([["0x1000", "0x2000", "0x4000"]]);
+    ).toEqual([
+      ["0x1000", "0x2000", "0x4000"],
+      ["0x1000", "0x3000", "0x4000"],
+    ]);
   });
 });

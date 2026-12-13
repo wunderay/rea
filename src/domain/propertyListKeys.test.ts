@@ -1,11 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterAll } from "vitest";
 import { parse } from "plist";
 
 import { deepestDictionaryValue } from "../../tests/fixtures/keyedArchiveXmlNesting.js";
 
 import { PlistNestingLimitError } from "./apple/plistValue.js";
 import { parseXmlPropertyList as parseWithNumbers } from "./propertyListKeys.js";
-import { XML_ELEMENT_DEPTH_LIMIT } from "./xmlDocument.js";
+import {
+  XML_ELEMENT_DEPTH_LIMIT,
+  selectXmlElementDepthLimitForTesting,
+} from "./xmlDocument.js";
+
+// Exercise the element-depth refusal at the former 1,024-level ceiling;
+// the shipped syntax check is unbounded.
+selectXmlElementDepthLimitForTesting(1024);
+afterAll(() => {
+  selectXmlElementDepthLimitForTesting();
+});
 
 // Numeric source facts have separate source-type and ambiguity controls.
 // Repeated keys stay visible so a last-value-wins case also shows its count.

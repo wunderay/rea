@@ -13,10 +13,7 @@ import { batchDecompileResultSchema } from "../../../src/domain/native/batchDeco
 import { ENHANCED_TOOL_CONTRACTS } from "../../../src/contracts/enhancedToolContracts.js";
 import type { RelationshipCoverage } from "../../../src/domain/relationshipCoverage.js";
 import { err, ok as resultOk } from "../../../src/domain/result.js";
-import {
-  enhancedInputSchemas,
-  MAX_ENHANCED_RECORDS,
-} from "../../../src/contracts/enhancedInputs.js";
+import { enhancedInputSchemas } from "../../../src/contracts/enhancedInputs.js";
 
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import {
@@ -470,61 +467,28 @@ describe("enhanced MCP batch cancellation", () => {
   );
 });
 
-it("enforces the batch input budget before provider calls", async () => {
+it("admits batches beyond the former 20,000-address ceiling", async () => {
   let calls = 0;
-  const client = await connect(
-    {
-      execute: async () => {
-        calls += 1;
-        throw new Error("provider must not be called for invalid input");
-      },
+  const client = await connect({
+    execute: async () => {
+      calls += 1;
+      throw new Error("provider must not be called for invalid input");
     },
-    {
-      // Admit the array plus its object member before schema validation.
-      REA_MCP_MAX_INPUT_ELEMENTS: String(MAX_ENHANCED_RECORDS + 2),
-    },
-  );
+  });
   const { tools } = await client.listTools();
   const served = tools.find(({ name }) => name === "batch_decompile");
   if (served === undefined) throw new Error("batch_decompile is not served");
 
-  const addresses = Array.from({ length: MAX_ENHANCED_RECORDS }, () => "0x0");
-  const overLimit = { addresses: [...addresses, "0x1"] };
+  const addresses = Array.from({ length: 20_001 }, () => "0x0");
   expect(
     enhancedInputSchemas.batch_decompile.safeParse({ addresses }).success,
   ).toBe(true);
-  expect(
-    enhancedInputSchemas.batch_decompile.safeParse(overLimit).success,
-  ).toBe(false);
-  // A batch at the limit passes the served schema; the handler refuses
-  // the oversized one whether or not the served schema states the bound.
   const validate = new Ajv2020({
     strict: false,
     validateFormats: false,
   }).compile(served.inputSchema);
   expect(validate({ addresses })).toBe(true);
 
-  const result = await client.callTool({
-    name: "batch_decompile",
-    arguments: overLimit,
-  });
-
-  expect(result.isError).toBe(true);
-  expect(parseMcpToolError(result)).toMatchObject({
-    error: {
-      code: "invalid_request",
-      category: "invalid_input",
-      details: {
-        issues: [
-          {
-            path: ["addresses"],
-            reason: "out_of_range",
-            maximum: MAX_ENHANCED_RECORDS,
-          },
-        ],
-      },
-    },
-  });
   const malformed = await client.callTool({
     name: "batch_decompile",
     arguments: { addresses: "bad" },

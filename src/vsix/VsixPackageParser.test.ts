@@ -1,8 +1,11 @@
 import { expectZipEnumerationEntryLimit } from "../../tests/support/expectZipEnumerationEntryLimit.js";
 import { expectXmlElementDepthRefusal } from "../../tests/support/expectXmlElementDepthRefusal.js";
 import { ParseFailureError } from "../domain/parseFailure.js";
-import { XML_ELEMENT_DEPTH_LIMIT } from "../domain/xmlDocument.js";
-import { expect, it, vi } from "vitest";
+import {
+  XML_ELEMENT_DEPTH_LIMIT,
+  selectXmlElementDepthLimitForTesting,
+} from "../domain/xmlDocument.js";
+import { expect, it, vi, afterAll } from "vitest";
 import { sha256 as digestOf } from "../../tests/support/sha256.js";
 import { fixtureArtifact } from "../../tests/fixtures/artifactEvidence.js";
 import { writeFile } from "node:fs/promises";
@@ -33,6 +36,13 @@ import {
 } from "./VsixPackage.fixture.js";
 import { ArtifactReaderFailure } from "../resources/index.js";
 import { VSIX_LIMITATIONS, parseVsixPackage } from "./VsixPackageParser.js";
+
+// Exercise the element-depth refusal at the former 1,024-level ceiling;
+// the shipped syntax check is unbounded.
+selectXmlElementDepthLimitForTesting(1024);
+afterAll(() => {
+  selectXmlElementDepthLimitForTesting();
+});
 
 const expansionBudget = vi.hoisted(() => ({
   override: undefined as number | undefined,

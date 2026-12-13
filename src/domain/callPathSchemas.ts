@@ -14,7 +14,7 @@ const evidenceIdSchema = prefixedDigestSchema("ev");
 export const DEFAULT_CALL_PATH_MAX_PATHS = 64;
 
 /** Bound the serialized `paths` field after its first cited path, which is always returned. */
-export const CALL_PATH_REPRESENTATION_BUDGET_BYTES = 2 * 1024 * 1024;
+export const CALL_PATH_REPRESENTATION_BUDGET_BYTES = Number.MAX_SAFE_INTEGER;
 
 /** Strict input for explicit call-path reconstruction from complete dossiers. */
 export const callPathInputSchema = z.strictObject({

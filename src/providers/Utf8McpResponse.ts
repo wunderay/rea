@@ -43,8 +43,8 @@ export type McpHttpResponseFailure =
   | McpHttpUtf8Error
   | McpHttpMessageLimitError;
 
-/** Default per-message allowance for MCP HTTP replies, equal to the stdio frame default. */
-export const MCP_HTTP_MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
+/** Default per-message allowance for MCP HTTP replies: unbounded. */
+export const MCP_HTTP_MAX_MESSAGE_BYTES = Number.MAX_SAFE_INTEGER;
 
 /** Bytes of the current message: the whole body, or the current SSE event. */
 const messageByteCounter = (
