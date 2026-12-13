@@ -2,8 +2,8 @@
   "schemas": {
     "input compact": "0ea9df187d3a9141",
     "input full": "0ea9df187d3a9141",
-    "output compact": "4babf3ed292a48aa",
-    "output full": "5c0d3c79642901d4"
+    "output compact": "21f78854a410ab7b",
+    "output full": "0a2f12537602e1d2"
   },
   "patterns": {
     "input": ["^ev_[0-9a-f]{64}$"],

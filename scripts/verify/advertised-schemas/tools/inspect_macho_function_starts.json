@@ -2,8 +2,8 @@
   "schemas": {
     "input compact": "cfe6100c478d504e",
     "input full": "cfe6100c478d504e",
-    "output compact": "4babf3ed292a48aa",
-    "output full": "7290be467dca1648"
+    "output compact": "21f78854a410ab7b",
+    "output full": "794ee570d2c66213"
   },
   "patterns": {
     "input": ["^(?:[\\x2f\\\\]|[A-Za-z]:[\\x2f\\\\])[^\\x00]*$"],
