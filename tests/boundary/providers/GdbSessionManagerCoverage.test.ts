@@ -3801,7 +3801,7 @@ it.each([false, true])(
 );
 
 it.each(["literal", "octal", "invalid-result", "invalid-stream"] as const)(
-  "requires valid UTF-8 for TTY facts while retaining opaque stream data (%s)",
+  "decodes TTY facts and opaque stream data lossily (%s)",
   async (encoding) => {
     const tty = "/fixture/terminal-\uFFFD";
     const fake = createFakeSpawner((child, token, command) => {
@@ -3838,17 +3838,12 @@ it.each(["literal", "octal", "invalid-result", "invalid-stream"] as const)(
       },
     });
     const started = await manager.start(undefined, { inferiorTty: tty });
-    expect(started.ok).toBe(encoding !== "invalid-result");
-    if (started.ok)
-      expect(manager.status(started.value.session_id)).toMatchObject({
-        inferior_tty: tty,
-        inferior_tty_verified: true,
-        mi_invalid_utf8: encoding === "invalid-stream",
-      });
-    else
-      expect(started.error.partialObservation).toMatchObject({
-        normalized_result: { output_invalid_utf8: true },
-      });
+    // An invalid result record decodes lossily and marks the session's MI text.
+    if (!started.ok) throw started.error;
+    expect(manager.status(started.value.session_id)).toMatchObject({
+      inferior_tty: tty,
+      mi_invalid_utf8: encoding.startsWith("invalid-"),
+    });
   },
 );
 

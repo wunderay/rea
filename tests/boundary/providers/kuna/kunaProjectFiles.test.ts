@@ -258,17 +258,19 @@ it.each([
     tail: ":  ; 0x1000",
   },
 ])(
-  "validates complete structural lines before indexing them",
+  "decodes complete structural lines lossily before indexing them",
   async ({ scan, prefix, head, tail }) => {
     const bytesWithName = (name: Buffer) =>
       Buffer.concat([Buffer.from(prefix + head), name, Buffer.from(tail)]);
     const invalid = await scan(bytesWithName(Buffer.from([0xff])));
-    expect(invalid).toEqual({
-      ok: false,
-      error: expect.stringContaining(
-        `the structural line at byte ${Buffer.byteLength(prefix)} is not valid UTF-8`,
-      ),
-    });
+    const lossy = invalid.ok
+      ? "code" in invalid.value
+        ? [...invalid.value.code.values()]
+        : invalid.value
+      : [];
+    expect(lossy).toEqual([
+      expect.objectContaining({ name: "\uFFFD", address: "0x1000" }),
+    ]);
     const valid = await scan(bytesWithName(Buffer.from("�Δ")));
     const functions = valid.ok
       ? "code" in valid.value
@@ -360,7 +362,7 @@ describe("Kuna streaming line-scanner chunk boundary parity", () => {
   });
 });
 
-describe("Kuna streaming line-scanner single-chunk fast-path refusals", () => {
+describe("Kuna streaming line-scanner single-chunk fast-path handling", () => {
   const padding = "x".repeat(70_000);
 
   it.each([
@@ -390,14 +392,18 @@ describe("Kuna streaming line-scanner single-chunk fast-path refusals", () => {
       overlongLine: Buffer.from(`fn_${padding}:  ; 0x1010\n`),
     },
   ])(
-    "refuses single-chunk malformed UTF-8 and overlong kept $format lines with exact byte offsets",
+    "keeps single-chunk malformed UTF-8 and refuses overlong kept $format lines with exact byte offsets",
     async ({ scan, skippedPrefix, validLine, malformedLine, overlongLine }) => {
+      for (const chunkSize of [validLine.length + malformedLine.length, 7]) {
+        const lossy = await scan(
+          chunked(Buffer.concat([validLine, malformedLine]), chunkSize),
+        );
+        if (!lossy.ok) throw new Error(lossy.error);
+        const kept =
+          "code" in lossy.value ? [...lossy.value.code.values()] : lossy.value;
+        expect(JSON.stringify(kept)).toContain("\uFFFD");
+      }
       const cases = [
-        {
-          failingLine: malformedLine,
-          errorAt: (byteOffset: number) =>
-            `the structural line at byte ${String(byteOffset)} is not valid UTF-8`,
-        },
         {
           failingLine: overlongLine,
           errorAt: (byteOffset: number) =>

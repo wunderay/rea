@@ -1,5 +1,4 @@
 import { rangeFits } from "./managedByteRange.js";
-import { isUtf8 } from "node:buffer";
 
 import { BinaryReader } from "../binaryContainer.js";
 import type { ManagedParseIssue } from "./managedArtifact.js";
@@ -233,15 +232,10 @@ const readMetadataStreams = (
   const zero = versionBytes.indexOf(0);
   const decodedVersionLength = zero < 0 ? versionBytes.length : zero;
   budget.reserveString(decodedVersionLength, rootOffset + 16);
-  const versionText = versionBytes.subarray(0, decodedVersionLength);
-  if (!isUtf8(versionText))
-    throw managedFailure(
-      "invalid-metadata-root",
-      "metadata.version",
-      "Metadata version is not valid UTF-8",
-      rootOffset + 16,
-    );
-  const version = versionText.toString("utf8");
+  // Tampered or obfuscated version strings decode with replacement characters.
+  const version = versionBytes
+    .subarray(0, decodedVersionLength)
+    .toString("utf8");
   let cursor = align4(16 + versionLength);
   requireRange(bytes, rootOffset, cursor, 4, "metadata.stream-count");
   const streamCount = reader.u16(cursor + 2);

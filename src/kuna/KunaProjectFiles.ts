@@ -1,9 +1,7 @@
 import { z } from "zod";
 
 import { err, ok, type Result } from "../domain/result.js";
-import { decodeStrictUtf8 } from "../domain/strictUtf8.js";
 import { isRecord } from "../kernel/isRecord.js";
-import { KunaDocumentError } from "./KunaDocumentError.js";
 
 /**
  * One function block in a `kuna decompile-project` `.c` file. The span covers
@@ -53,18 +51,14 @@ interface KeptLine {
   readonly text: string;
 }
 
-/** Decode only the selected source bytes and retain their starting offset. */
-export const decodeKunaProjectText = (
-  bytes: Uint8Array,
-  offset: number,
-): Result<string, KunaDocumentError> => {
-  try {
-    return ok(decodeStrictUtf8(bytes, "preserve"));
-  } catch (cause: unknown) {
-    if (!(cause instanceof TypeError)) throw cause;
-    return err(new KunaDocumentError("invalid_utf8", { byte_offset: offset }));
-  }
-};
+/**
+ * Decode selected source bytes, preserving a leading BOM. Invalid UTF-8 is
+ * kept as replacement characters so damaged exports still read.
+ */
+export const decodeKunaProjectText = (bytes: Uint8Array): string =>
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(
+    "utf8",
+  );
 
 /**
  * Stream a file's lines, keeping the text of only the lines whose first
@@ -84,12 +78,8 @@ const createLineScanner = (
   let decided = false;
   let skipped = false;
   let error: string | undefined;
-  const recordLine = (bytes: Buffer): string | undefined => {
-    const decoded = decodeKunaProjectText(bytes, lineStart);
-    if (!decoded.ok)
-      return `the structural line at byte ${String(lineStart)} is not valid UTF-8`;
-    lines.push({ offset: lineStart, text: decoded.value });
-    return undefined;
+  const recordLine = (bytes: Buffer): void => {
+    lines.push({ offset: lineStart, text: decodeKunaProjectText(bytes) });
   };
   const push = (chunk: Buffer): boolean => {
     if (error !== undefined) return false;
@@ -105,11 +95,7 @@ const createLineScanner = (
               error = `the line at byte ${String(lineStart)} is too long`;
               return false;
             }
-            const failure = recordLine(segment);
-            if (failure !== undefined) {
-              error = failure;
-              return false;
-            }
+            recordLine(segment);
           }
           position = newline + 1;
           lineStart = offset + position;
@@ -151,13 +137,9 @@ const createLineScanner = (
             return false;
           }
           if (newline !== -1) {
-            const failure = recordLine(
+            recordLine(
               assembled ?? (line.length === 1 ? line[0]! : Buffer.concat(line)),
             );
-            if (failure !== undefined) {
-              error = failure;
-              return false;
-            }
           }
         }
       }
@@ -180,8 +162,7 @@ const createLineScanner = (
     if (!skipped && lineBytes > 0) {
       const tail = line.length === 1 ? line[0]! : Buffer.concat(line);
       if (decided || keep(tail.subarray(0, headBytes))) {
-        const failure = recordLine(tail);
-        if (failure !== undefined) return err(failure);
+        recordLine(tail);
       }
     }
     return ok({ lines, bytes: offset });

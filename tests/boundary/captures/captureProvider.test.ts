@@ -98,32 +98,17 @@ it.each(
     [false, true].map((discovery) => ({ mode, discovery })),
   ),
 )(
-  "rejects lossy producer text before Evidence (mode: $mode; glossary: $discovery)",
+  "keeps lossy producer text in Evidence (mode: $mode; glossary: $discovery)",
   async ({ mode, discovery }) => {
     const f = await fixture(mode);
     const result = discovery
       ? await f.service.inspectFields({})
       : await f.service.inspect({ path: f.path, fields: ["observed"] });
-    expect(result).toMatchObject({
-      ok: false,
-      error: {
-        _tag: "AnalysisOutputError",
-        operation: discovery
-          ? "inspect_packet_fields"
-          : "inspect_packet_capture",
-        diagnostics: { invalid_utf8_streams: [mode.slice("invalid-".length)] },
-        capturedOutput: {
-          [mode.slice("invalid-".length)]: expect.stringContaining("�"),
-        },
-      },
-    });
-    if (result.ok) throw new Error("Expected malformed producer text refusal");
-    expect(result.error.partialObservation).toBeUndefined();
-    expect(
-      (await readdir(f.directory)).filter((name) =>
-        name.startsWith("decoder-"),
-      ),
-    ).toEqual([]);
+    if (!result.ok) throw result.error;
+    if (mode === "invalid-stdout")
+      expect(JSON.stringify(result.value.normalized_result)).toContain(
+        "\uFFFD",
+      );
   },
 );
 
@@ -1056,22 +1041,18 @@ it.each([false, true])(
 );
 
 it.each([false, true])(
-  "retains malformed-output failure and retries its workspace cleanup (glossary: %s)",
+  "retains decoder failure and retries its workspace cleanup (glossary: %s)",
   async (discovery) => {
-    const f = await fixture("invalid-stdout", true);
+    const f = await fixture("invalid-nonzero", true);
     try {
       const result = discovery
         ? await f.service.inspectFields({})
         : await f.service.inspect({ path: f.path, fields: ["observed"] });
       if (result.ok)
-        throw new Error("Expected malformed output and cleanup failure");
+        throw new Error("Expected decoder failure and cleanup failure");
       expect(result.error.cleanupIncomplete).toBe(true);
       const primary = result.error.cleanupPrimary;
-      expect(primary).toMatchObject({
-        _tag: "AnalysisOutputError",
-        diagnostics: { invalid_utf8_streams: ["stdout"] },
-        capturedOutput: { stdout: expect.stringContaining("�") },
-      });
+      expect(primary).toBeDefined();
       await expect(f.service.close()).rejects.toMatchObject({
         cleanupIncomplete: true,
       });
@@ -1083,7 +1064,6 @@ it.each([false, true])(
       f.allowCleanup();
       await f.service.close();
       expect(result.error.cleanupIncomplete).toBe(false);
-      expect(primary?.capturedOutput?.stdout).toContain("�");
       expect(
         (await readdir(f.directory)).filter((name) =>
           name.startsWith("decoder-"),

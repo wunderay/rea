@@ -363,7 +363,7 @@ it.each([
 );
 
 it.each(["stdout", "stderr"] as const)(
-  "rejects malformed UTF-8 in WABT %s while retaining literal replacement characters",
+  "decodes malformed UTF-8 in WABT %s lossily like literal replacement characters",
   async (stream) => {
     const fixture = await createWabtArtifactFixture();
     let malformed = true;
@@ -410,32 +410,21 @@ it.each(["stdout", "stderr"] as const)(
     );
     try {
       const input = { path: fixture.path, glue_paths: [], candidate_paths: [] };
-      const rejected = await provider.inspect(input);
-      expect(rejected).toMatchObject({
-        ok: false,
-        error: {
-          _tag: "AnalysisOutputError",
-          diagnostics: { tool: "wasm2wat", invalid_utf8_streams: [stream] },
-          capturedOutput: {
-            [stream]: expect.stringContaining("\ufffd"),
-            exit_code: 0,
-            signal: null,
-            truncated: false,
-          },
-          partialObservation: {
-            normalized_result: {
-              artifact: {
-                path: fixture.path,
-                sha256: createHash("sha256")
-                  .update(fixture.bytes)
-                  .digest("hex"),
-                bytes: fixture.bytes.length,
-              },
-              validation: "valid",
+      // Malformed bytes decode lossily as replacement characters.
+      const lossy = await provider.inspect(input);
+      if (!lossy.ok) throw lossy.error;
+      expect(wasmArtifactSchema.parse(lossy.value.result)).toMatchObject(
+        stream === "stdout"
+          ? { interface: { entries: [{ name: "literal\ufffd" }] } }
+          : {
+              custom_section_warnings: [
+                {
+                  tool: "wasm2wat",
+                  text: "module.wasm: warning: literal\ufffd\n",
+                },
+              ],
             },
-          },
-        },
-      });
+      );
       malformed = false;
       const corrected = await provider.inspect(input);
       if (!corrected.ok) throw corrected.error;

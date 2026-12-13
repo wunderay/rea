@@ -14,7 +14,6 @@ import { AnalysisError } from "../domain/analysisErrorBase.js";
 import { analysisErrorWithCleanupDependencies } from "../domain/analysisErrorCleanup.js";
 import {
   AnalysisCancelledError,
-  AnalysisOutputError,
   AnalysisResourceConstraintError,
   cancelledBy,
   carriedReason,
@@ -81,29 +80,6 @@ interface KunaSpanOwnership {
   readonly finishSpan: <T>(finish: () => Promise<T>) => Promise<T>;
 }
 
-/** Project a refused text span without treating it as a provider-wide failure. */
-const invalidSpanText = (
-  cause: unknown,
-  operation: string,
-  path: string,
-  offset: number,
-  length: number,
-): AnalysisOutputError | undefined =>
-  cause instanceof KunaDocumentError && cause.code === "invalid_utf8"
-    ? new AnalysisOutputError(
-        operation,
-        "Kuna's cached project text is not valid UTF-8",
-        {
-          cause,
-          diagnostics: {
-            file: path,
-            byte_offset: offset,
-            byte_length: length,
-          },
-        },
-      )
-    : undefined;
-
 const readSpan = async (
   operation: string,
   path: string,
@@ -167,7 +143,7 @@ const readSpan = async (
     if (!sameRegularFileState(expected, await owner.handle.stat()))
       throw new RegularFileChangedError(path);
     await assertKunaFileState(path, expected);
-    read = decodeKunaProjectText(buffer, offset);
+    read = ok(decodeKunaProjectText(buffer));
   } catch (cause: unknown) {
     read = err(cause);
   }
@@ -203,16 +179,9 @@ const readSpan = async (
       if (cause.operationCause instanceof RegularFileChangedError)
         throw cause.operationCause;
       return err(
-        invalidSpanText(
-          cause.operationCause,
-          operation,
-          path,
-          offset,
-          length,
-        ) ??
-          new ProviderAdapterError(KUNA_PROVIDER_ID, operation, {
-            cause: cause.operationCause,
-          }),
+        new ProviderAdapterError(KUNA_PROVIDER_ID, operation, {
+          cause: cause.operationCause,
+        }),
       );
     }
     if (cause instanceof RegularFileCleanupFailure)
@@ -305,11 +274,10 @@ const spanCloseFailure = (
     failure.operationFailure === undefined &&
     primaryCause instanceof AnalysisError
       ? primaryCause
-      : (invalidSpanText(primaryCause, operation, path, offset, length) ??
-        new ProviderAdapterError(KUNA_PROVIDER_ID, operation, {
+      : new ProviderAdapterError(KUNA_PROVIDER_ID, operation, {
           cause: primaryCause,
           userMessage: errorMessage(primaryCause),
-        }));
+        });
   return analysisErrorWithCleanupDependencies(primary, marker, operation);
 };
 

@@ -34,19 +34,16 @@ it.skipIf(process.platform === "win32").each([
         },
       });
     } else {
+      // Invalid bytes decode lossily instead of refusing the cached span.
       expect(result).toMatchObject({
-        ok: false,
-        error: {
-          cause: { code: "invalid_utf8", kind: "malformed" },
-          diagnostics: {
-            file: expect.stringMatching(/program\.c$/u),
-            byte_offset: Buffer.byteLength('#include "program.h"\n\n'),
-            byte_length: expect.any(Number),
-          },
+        ok: true,
+        value: {
+          result: expect.stringContaining("/*\uFFFD*/"),
+          rawResult: { source: { kind: "project-export" } },
         },
       });
     }
-    // An unreadable C body does not invalidate independently verified assembly.
+    // Lossy C body text does not change independently verified assembly.
     const again = await run(client, "procedure_assembly", {
       procedure: "main",
     });

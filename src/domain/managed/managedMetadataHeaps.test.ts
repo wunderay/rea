@@ -54,15 +54,10 @@ describe("managed metadata heap entries", () => {
       "v😀é",
     );
 
+    // Tampered version text decodes with replacement characters.
     bytes[16] = 0xff;
-    expect(() => readManagedMetadataLayout(bytes, 0, bytes.length)).toThrow(
-      expect.objectContaining({
-        issue: expect.objectContaining({
-          code: "invalid-metadata-root",
-          scope: "metadata.version",
-          offset: 16,
-        }),
-      }),
+    expect(readManagedMetadataLayout(bytes, 0, bytes.length).version).toMatch(
+      /^\uFFFD/u,
     );
   });
 

@@ -1672,14 +1672,6 @@ export class GdbSessionManager {
       }
       const header = gdbMiResultHeader(line);
       if (header === undefined) continue;
-      if (invalidUtf8) {
-        this.#failProtocol(
-          session,
-          "output-correlation-failure",
-          "GDB emitted an MI result record containing invalid UTF-8.",
-        );
-        return;
-      }
       const { token } = header;
       const pending =
         session.pending.get(token) ??
