@@ -87,9 +87,9 @@ processTest(
 );
 
 processTest(
-  "bounds Evidence validation and a near-frame-limit request under the default allowance",
+  "bounds Evidence validation and a near-frame-limit request under a selected 1,024-element allowance",
   async ({ processes }) => {
-    const { root, client } = await openHttp(processes, undefined);
+    const { root, client } = await openHttp(processes, "1024");
     for (const count of [1_019, 1_020]) {
       const arguments_ = {
         functions: Array.from({ length: count }, () => ({})),

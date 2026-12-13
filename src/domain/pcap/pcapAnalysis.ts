@@ -1,9 +1,6 @@
 import { z } from "zod";
 import { knownCoverageStatusSchema } from "../coverage.js";
-import {
-  absoluteLocalPathStringSchema,
-  localPathStringSchema,
-} from "../localPath.js";
+import { localPathStringSchema } from "../localPath.js";
 import { digestSchema } from "../digests.js";
 import { producerLimitControl } from "../producerResourceLimits.js";
 import type { AnalysisParameterLimit } from "../analysisSettings.js";
@@ -85,8 +82,8 @@ const pcapProducerLimitsSchema = z
 export const pcapInputSchemas = {
   inspect_pcap_client: z.strictObject({}),
   inspect_pcap_capture: z.strictObject({
-    path: absoluteLocalPathStringSchema.describe(
-      "Absolute local pcap or pcapng capture file to inspect",
+    path: localPathStringSchema.describe(
+      "Local pcap or pcapng capture file to inspect",
     ),
     producer_limits: pcapProducerLimitsSchema,
   }),

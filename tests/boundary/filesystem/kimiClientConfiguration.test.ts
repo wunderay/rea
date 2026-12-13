@@ -230,7 +230,7 @@ describe("Kimi Code registration lifecycle", () => {
 describe("Kimi Code input-schema profile selection", () => {
   const kimiClient = kimiClientFixture("rea-kimi-schema-profile-");
 
-  it("refuses to preserve a stored removed full profile", async () => {
+  it("preserves a stored full profile", async () => {
     const { client } = await kimiClient();
     const stored = JSON.stringify({
       mcpServers: {
@@ -243,12 +243,13 @@ describe("Kimi Code input-schema profile selection", () => {
     });
     await writeFile(client.configPath, stored);
 
-    // The removed value would fail at server startup, so setup fails closed
-    // instead of rewriting a registration that cannot start.
+    // The full profile starts, so setup keeps the caller's selection.
     expect(
       (await configureClientConfiguration(client, {}, command)).status,
-    ).toBe("failed");
-    expect(await readFile(client.configPath, "utf8")).toBe(stored);
+    ).toBe("configured");
+    expect(await readFile(client.configPath, "utf8")).toContain(
+      '"REA_MCP_INPUT_SCHEMA_PROFILE":"full"',
+    );
   });
 
   it("uses the caller's explicit compact profile", async () => {

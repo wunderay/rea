@@ -182,8 +182,9 @@ export const createCatalogDigestProfiles = (
   const catalog = createToolCatalog(sortByName(contracts));
   const prompts = createPromptCatalog(promptContracts);
   return {
-    off: digestCatalogs(catalog, prompts, "off"),
+    full: digestCatalogs(catalog, prompts, "full"),
     compact: digestCatalogs(catalog, prompts, "compact"),
+    off: digestCatalogs(catalog, prompts, "off"),
   };
 };
 
@@ -230,7 +231,7 @@ export const createCatalogIdentity = (options: CatalogIdentityOptions = {}) => {
   } as const;
 };
 
-/** Default MCP advertisement: compact input, output schemas omitted. */
+/** Default MCP advertisement: compact input, complete output schemas. */
 export const DEFAULT_CATALOG_IDENTITY = createCatalogIdentity();
 
 /**

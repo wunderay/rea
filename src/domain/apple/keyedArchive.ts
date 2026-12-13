@@ -39,9 +39,9 @@ export class KeyedArchiveKindError extends ParseFailureError<"unsupported"> {
 /** Select one archive within the active bundle and optionally one named root. */
 export const keyedArchiveInputSchema = z.strictObject({
   path: localPathStringSchema
-    .optional()
+    .default(".")
     .describe(
-      'Archive path relative to the active app bundle; required for bundles. For a standalone archive, omit it or use "." or the archive basename.',
+      'Archive path relative to the active app bundle (default "."). For a standalone archive, omit it or use "." or the archive basename.',
     ),
   root: z.string().optional(),
   offset: z.number().int().min(0).default(0),

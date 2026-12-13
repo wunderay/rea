@@ -137,10 +137,14 @@ it.each([
     expect(new Set(initial.tools.map(({ name }) => name))).toEqual(
       new Set([...HOT_TOOL_NAMES, "discover_tools"]),
     );
-    if (environment.REA_MCP_OUTPUT_SCHEMA_PROFILE !== "compact")
-      expect(
-        initial.tools.every((tool) => tool.outputSchema === undefined),
-      ).toBe(true);
+    // The default full profile and compact advertise output schemas.
+    expect(
+      initial.tools.every((tool) =>
+        environment.REA_MCP_OUTPUT_SCHEMA_PROFILE === "off"
+          ? tool.outputSchema === undefined
+          : tool.outputSchema !== undefined,
+      ),
+    ).toBe(true);
     for (const tool of initial.tools) {
       const signature = JSON.stringify([tool.inputSchema, tool.outputSchema]);
       if (validatedToolSchemas.has(signature)) continue;
@@ -466,10 +470,20 @@ it.each([
     expect(before.tools.map(withoutOutput)).toEqual(
       recorded.tools.map(withoutOutput),
     );
-    // The default output profile omits the recorded output schemas.
-    expect(
-      before.tools.filter(({ outputSchema }) => outputSchema !== undefined),
-    ).toEqual([]);
+    if (environment.REA_MCP_OUTPUT_SCHEMA_PROFILE === "off")
+      expect(
+        before.tools.filter(({ outputSchema }) => outputSchema !== undefined),
+      ).toEqual([]);
+    // The default full profile serves the recorded complete output schemas.
+    else
+      expect(
+        before.tools.map(({ name, outputSchema }) => [name, outputSchema]),
+      ).toEqual(
+        recorded.tools.map(({ name }: { name: string }) => [
+          name,
+          recorded.fullOutputSchemas[name],
+        ]),
+      );
     const { prompts } = await client.listPrompts();
     expect(prompts).toEqual(
       PROMPT_CONTRACTS.map((prompt) => ({
@@ -1148,11 +1162,20 @@ registerHooks({
         .map((line): unknown => JSON.parse(line))
         .sort(),
     ).toEqual(
-      // A successful listing also records compact output schemas, which owns
-      // a second server and client. A producer failure stops before that.
+      // A successful listing also records compact and full output schemas,
+      // each owning another server and client. A producer failure stops
+      // before that.
       (producerFails
         ? ["client", "server", "session"]
-        : ["client", "client", "server", "server", "session"]
+        : [
+            "client",
+            "client",
+            "client",
+            "server",
+            "server",
+            "server",
+            "session",
+          ]
       ).sort(),
     );
     for (const owner of failures)

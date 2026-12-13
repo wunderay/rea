@@ -328,7 +328,7 @@ it.each([
   },
 );
 
-it("keeps the default input admission before fixed-server source decoding", async () => {
+it("admits large arguments by default and validates them canonically", async () => {
   const reply = await client.callTool({
     name: "trace_application_feature",
     arguments: {
@@ -336,11 +336,10 @@ it("keeps the default input admission before fixed-server source decoding", asyn
       native_observations: Array.from({ length: 1_025 }, () => ({})),
     },
   });
+  // No element allowance applies unless one is selected, so the call
+  // reaches canonical Evidence validation.
   expect(parseMcpToolError(reply)).toMatchObject({
-    error: {
-      code: "resource_constraint",
-      details: { reported_limits: { max_input_elements: 1_024 } },
-    },
+    error: { code: "evidence_integrity_mismatch" },
   });
   await client.ping();
 });

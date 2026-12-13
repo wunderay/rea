@@ -107,8 +107,9 @@ it("preserves advertised schemas and handler meaning when presentation order cha
     byName(TOOL_CONTRACTS).map(({ name }) => name),
   );
   expect(reversed).toEqual(byName(expected));
+  // The full output-schema profile is the default again.
   expect(
-    reversed.filter(({ outputSchema }) => outputSchema !== undefined),
+    reversed.filter(({ outputSchema }) => outputSchema === undefined),
   ).toEqual([]);
   expect(result.responses.map(({ name }) => name).sort()).toEqual(
     [

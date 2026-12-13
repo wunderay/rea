@@ -2,13 +2,10 @@ import { positiveDecimalIntegerSchema } from "../domain/positiveDecimalInteger.j
 import { defaultedNumberSettingParser } from "./optionalSetting.js";
 
 /** Per-call MCP admission policy, not a byte or heap-size guarantee.
- * Missing fields amplify too: 1,024 empty Evidence objects create
- * 16,384 issues and about 26 MiB heapUsed delta before error formatting. Use
- * an allowance no larger than that measured structured case, rather than
- * extrapolating the scalar-only measurements to larger batches;
- * operators may select another finite allowance for their workload.
+ * Unset admits every representable call, as REA did before the allowance
+ * existed; operators may select a finite allowance for their workload.
  */
-export const DEFAULT_MCP_MAX_INPUT_ELEMENTS = 1_024;
+export const DEFAULT_MCP_MAX_INPUT_ELEMENTS = Number.MAX_SAFE_INTEGER;
 
 /** One element is the smallest admission that still accepts a call. */
 export const MINIMUM_MCP_MAX_INPUT_ELEMENTS = 1;

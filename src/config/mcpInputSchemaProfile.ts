@@ -1,15 +1,13 @@
 import { z } from "zod";
 
+import { MCP_INPUT_SCHEMA_PROFILES } from "../contracts/mcpSchemaPresentation.js";
 import { optionalSettingParser } from "./optionalSetting.js";
 
 const profileConstraint =
-  'REA_MCP_INPUT_SCHEMA_PROFILE accepts only "compact", the default. The "full" input profile was removed: remove the setting from the client registration, or set it to "compact". Canonical server-side validation still checks every call.';
+  'REA_MCP_INPUT_SCHEMA_PROFILE must be "compact" (default) or "full". The compact profile advertises bounded input schemas; full advertises the complete input guidance. Canonical server-side validation checks every call.';
 
-/**
- * Only `compact` remains so registrations that spell the default keep
- * starting; any other value, including the removed `full`, fails closed.
- */
-export const mcpInputSchemaProfileSchema = z.enum(["compact"], {
+/** Select the advertised input schema presentation. */
+export const mcpInputSchemaProfileSchema = z.enum(MCP_INPUT_SCHEMA_PROFILES, {
   error: profileConstraint,
 });
 

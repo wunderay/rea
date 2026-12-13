@@ -53,7 +53,8 @@ for (const targetKind of ["standalone", "bundle"] as const) {
             operation: "inspect_keyed_archive",
           },
           details: {
-            issues: [{ path: ["archive"], reason: "missing_argument" }],
+            // The default "." names the bundle root, not an archive.
+            issues: [{ path: ["archive"], reason: "invalid_format" }],
           },
         });
       }
@@ -78,7 +79,7 @@ for (const targetKind of ["standalone", "bundle"] as const) {
               operation: "inspect_keyed_archive",
             },
             details: {
-              issues: [{ path: ["path"], reason: "missing_argument" }],
+              issues: [{ path: ["path"], reason: "invalid_format" }],
             },
           });
         }

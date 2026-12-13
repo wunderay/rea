@@ -774,8 +774,9 @@ See [capture redaction](../guides/web/web-network-captures.md) for its policy.
 
 ### Input validation resource allowance
 
-Both HTTP and stdio admit at most 1,024 combined array elements and object
-members in one tool's arguments by default. The pinned SDK counts them before
+Both HTTP and stdio admit any number of combined array elements and object
+members in one tool's arguments by default. When `REA_MCP_MAX_INPUT_ELEMENTS`
+selects an allowance, the pinned SDK counts them before
 canonical schema validation or lazy runtime materialization. Oversized calls
 return a bounded, nonretryable `resource_constraint` with resource `transport`
 and `reported_limits.max_input_elements`; the full element count is not claimed.
@@ -2480,10 +2481,9 @@ schema and a rejected ~15 KB one). A schema that does not fit is advertised in
 reduced form: its root properties, their types and guidance, with the rest
 stated in the description. `update_analysis_settings` lists every setting ID in
 one `enum`; each setting's own bounds are enforced when the call is validated
-and are reported by `inspect_analysis_settings`. This compact presentation is the only input
-advertisement. `REA_MCP_INPUT_SCHEMA_PROFILE` accepts only `compact`; a registration that
-selects `full` fails at startup with a configuration error naming the setting. Remove the setting, or
-set it to `compact`. Compact presentation
+and are reported by `inspect_analysis_settings`. This compact presentation is the default input
+advertisement. `REA_MCP_INPUT_SCHEMA_PROFILE=full` advertises the complete input guidance without a
+byte or depth bound; canonical validation is the same under both. Compact presentation
 also reduces schemas whose expanded JSON tree exceeds ten levels, the limit
 reported by strict-depth MCP clients in [#2813](https://github.com/morluto/rea/issues/2813).
 WorkBuddy/CodeBuddy gateways have also rejected uncompacted REA catalogs with
@@ -2715,15 +2715,13 @@ bounded schemas clients receive; `off` keeps the canonical output contracts in
 the digest while advertising nothing.
 
 `REA_MCP_OUTPUT_SCHEMA_PROFILE` selects what `tools/list` carries for each
-tool's `outputSchema`. The default, `off`, omits it: no model API surveyed
-reads an output schema, MCP client validators only repeat REA's own result
-validation, and complete output schemas were about 92% of a default
-`tools/list` (4.3 of 4.6 MB). Some clients also reject a large `tools/list`
-frame or HTTP SSE event before they load any tools (the measured pi-web-ui
-failure is in [#2512](https://github.com/morluto/rea/issues/2512)). Select
-`compact` to bound every advertised output schema to 4,096 bytes. A registration
-that selects `full` fails at startup with a configuration error naming the
-setting. Both profiles keep the same named canonical tool contract for server-side result
+tool's `outputSchema`. The default, `full`, advertises every complete output
+schema. Complete output schemas are most of a `tools/list` response (4.3 of
+4.6 MB), and some clients reject a large `tools/list` frame or HTTP SSE event
+before they load any tools (the measured pi-web-ui failure is in
+[#2512](https://github.com/morluto/rea/issues/2512)). For such a client select
+`compact` to bound every advertised output schema to 4,096 bytes, or `off` to
+omit them. All profiles keep the same named canonical tool contract for server-side result
 validation and still returns complete `structuredContent` and text results;
 the MCP specification does not require an output schema for
 `structuredContent`.
@@ -2731,8 +2729,9 @@ the MCP specification does not require an output schema for
 For the 1 MiB FastMCP SSE limit reported by Unsloth in
 [#9093](https://github.com/morluto/rea/issues/9093), see the
 [tested catalog configuration](../getting-started/client-configuration.md#fastmcp-and-unsloth-sse-catalog-limits).
-The default catalog now pages itself when it exceeds one event, so a client
-that follows `nextCursor` loads the complete inventory without those settings;
+The default returns the complete catalog in one `tools/list` response. Set
+`REA_MCP_TOOLS_LIST_PAGE_BYTES=917504` to page it within one event, so a client
+that follows `nextCursor` loads the complete inventory;
 the settings remain the way to reduce the context the catalog costs.
 Hot/cold selection alone does not bound later catalog refreshes.
 

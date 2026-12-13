@@ -3,7 +3,10 @@ import type {
   AdvertisedToolPresentation,
   RecordedOutputAdvertisement,
 } from "./advertisedTool.js";
-import type { CompactInputSchemaPresentation } from "./compactInputSchema.js";
+import {
+  FULL_INPUT_SCHEMA_BUDGET_BYTES,
+  type CompactInputSchemaPresentation,
+} from "./compactInputSchema.js";
 
 // The presentations REA's MCP catalog advertises. Configuration parses the
 // caller's selection into these names; the catalog identity, servers and
@@ -21,6 +24,23 @@ export const COMPACT_INPUT_SCHEMA_BUDGET_BYTES =
 export const COMPACT_INPUT_SCHEMA_PRESENTATION: CompactInputSchemaPresentation =
   Object.freeze({ budgetBytes: COMPACT_INPUT_SCHEMA_BUDGET_BYTES });
 
+/** The `full` input presentation: complete advertised input guidance. */
+export const FULL_INPUT_SCHEMA_PRESENTATION: CompactInputSchemaPresentation =
+  Object.freeze({ budgetBytes: FULL_INPUT_SCHEMA_BUDGET_BYTES });
+
+/** The input schema advertisements a catalog can select. */
+export const MCP_INPUT_SCHEMA_PROFILES = ["compact", "full"] as const;
+
+export type McpInputSchemaProfile = (typeof MCP_INPUT_SCHEMA_PROFILES)[number];
+
+/** Resolve the selected input advertisement; compact stays the default. */
+export const inputSchemaPresentationForProfile = (
+  profile: McpInputSchemaProfile | undefined,
+): CompactInputSchemaPresentation =>
+  profile === "full"
+    ? FULL_INPUT_SCHEMA_PRESENTATION
+    : COMPACT_INPUT_SCHEMA_PRESENTATION;
+
 /**
  * Per-schema budget for compact output advertisements. Output contracts are
  * larger than input contracts across the catalog, and the complete frame is
@@ -34,29 +54,33 @@ export const COMPACT_INPUT_SCHEMA_PRESENTATION: CompactInputSchemaPresentation =
 export const COMPACT_OUTPUT_SCHEMA_BUDGET_BYTES = 4 * 1024;
 
 /** The output schema advertisements a catalog can select. */
-export const MCP_OUTPUT_SCHEMA_PROFILES = ["off", "compact"] as const;
+export const MCP_OUTPUT_SCHEMA_PROFILES = ["full", "compact", "off"] as const;
 
 export type McpOutputSchemaProfile =
   (typeof MCP_OUTPUT_SCHEMA_PROFILES)[number];
 
 /**
- * Resolve the selected advertisement. No model API reads an output schema;
- * MCP client validators re-check what REA already validates, and complete
- * output schemas were about 92% of `tools/list`. They are therefore omitted
- * unless a caller selects `compact`.
+ * Resolve the selected advertisement. Complete output schemas are advertised
+ * unless a caller selects `compact` or `off`.
  */
 export const resolveMcpOutputSchemaProfile = (
   profile: McpOutputSchemaProfile | undefined,
-): McpOutputSchemaProfile => profile ?? "off";
+): McpOutputSchemaProfile => profile ?? "full";
 
 /** The one bounded output advertisement, selected by `compact`. */
 export const COMPACT_OUTPUT_SCHEMA_PRESENTATION: {
   readonly budgetBytes: number;
 } = Object.freeze({ budgetBytes: COMPACT_OUTPUT_SCHEMA_BUDGET_BYTES });
 
+/**
+ * Build-recorded output advertisements: `recorded` serves recorded compact
+ * schemas, `recorded-full` recorded complete schemas.
+ */
+export type RecordedOutputProfile = "recorded" | "recorded-full";
+
 /** How REA's MCP catalog advertises its tools for a selected output profile. */
 export const advertisedToolPresentation = (
-  outputSchemaProfile: McpOutputSchemaProfile | "recorded",
+  outputSchemaProfile: McpOutputSchemaProfile | RecordedOutputProfile,
   input: CompactInputSchemaPresentation = COMPACT_INPUT_SCHEMA_PRESENTATION,
   recordedTools?: ReadonlySet<string>,
 ): AdvertisedToolPresentation => ({
@@ -65,15 +89,19 @@ export const advertisedToolPresentation = (
 });
 
 const advertisedOutputPresentation = (
-  outputSchemaProfile: McpOutputSchemaProfile | "recorded",
+  outputSchemaProfile: McpOutputSchemaProfile | RecordedOutputProfile,
   recordedTools: ReadonlySet<string> | undefined,
 ): AdvertisedToolPresentation["output"] => {
+  if (outputSchemaProfile === "full") return "canonical";
   if (outputSchemaProfile === "compact")
     return COMPACT_OUTPUT_SCHEMA_PRESENTATION;
-  if (outputSchemaProfile !== "recorded") return undefined;
+  if (outputSchemaProfile === "off") return undefined;
   const recorded: RecordedOutputAdvertisement = {
     recordedTools: recordedTools ?? new Set<string>(),
-    live: COMPACT_OUTPUT_SCHEMA_PRESENTATION,
+    live:
+      outputSchemaProfile === "recorded-full"
+        ? "canonical"
+        : COMPACT_OUTPUT_SCHEMA_PRESENTATION,
   };
   return recorded;
 };

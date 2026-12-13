@@ -8,6 +8,10 @@ import type {
 import type { PromptCompletionSource } from "./promptCompletion.js";
 import type { RecordedMcpCatalog } from "../recordedMcpCatalog.js";
 import type { CompactInputSchemaPresentation } from "../contracts/compactInputSchema.js";
+import {
+  resolveMcpOutputSchemaProfile,
+  type McpOutputSchemaProfile,
+} from "../contracts/mcpSchemaPresentation.js";
 import type { ToolResultDelivery } from "./ToolResultDelivery.js";
 import {
   EvidenceMcpServerCore,
@@ -76,15 +80,22 @@ export class DeferredEvidenceMcpServer extends EvidenceMcpServerCore {
       readonly toolsListPageBudget?: McpToolsListPageBudget | undefined;
       readonly identity?: RecordedMcpCatalog["identity"] | undefined;
       readonly toolFamilies?: ReadonlySet<string> | undefined;
-      /** Serve build-recorded compact output advertisements instead of omitting outputs. */
-      readonly outputProfile?: "off" | "compact" | undefined;
+      /** Serve build-recorded complete or compact output advertisements, or omit outputs. */
+      readonly outputProfile?: McpOutputSchemaProfile | undefined;
     } = {},
   ) {
     const families = options.toolFamilies;
-    const recordedCompactTools =
-      options.outputProfile === "compact"
-        ? new Set(Object.keys(catalog.compactOutputSchemas ?? {}))
-        : undefined;
+    const outputProfile = resolveMcpOutputSchemaProfile(options.outputProfile);
+    const recordedOutputSchemas =
+      outputProfile === "compact"
+        ? catalog.compactOutputSchemas
+        : outputProfile === "full"
+          ? catalog.fullOutputSchemas
+          : undefined;
+    const recordedOutputTools =
+      outputProfile === "off"
+        ? undefined
+        : new Set(Object.keys(recordedOutputSchemas ?? {}));
     const advertisesTool = (tool: string) =>
       isToolFamilyAdvertised(families, catalog.toolFamilies[tool]);
     super(
@@ -107,14 +118,18 @@ export class DeferredEvidenceMcpServer extends EvidenceMcpServerCore {
       // The recorded output shape supplies the SDK's result codec.
       // Listings omit it (or serve its recorded compact form) and the
       // canonical runtime validates results.
-      options.outputProfile === "compact" ? "recorded" : "off",
+      outputProfile === "compact"
+        ? "recorded"
+        : outputProfile === "full"
+          ? "recorded-full"
+          : "off",
       // Scoped digests belong to the canonical runtime, which attaches them
       // before serving any tool or prompt that can report an identity.
       families === undefined
         ? (options.identity ?? catalog.identity)
         : undefined,
       families,
-      recordedCompactTools,
+      recordedOutputTools,
       options.toolsListPageBudget,
     );
     this.canAdvertise = advertisesTool;
@@ -140,9 +155,7 @@ export class DeferredEvidenceMcpServer extends EvidenceMcpServerCore {
         },
       };
       const advertisedOutputSchema =
-        options.outputProfile === "compact"
-          ? (catalog.compactOutputSchemas?.[name] ?? outputSchema)
-          : outputSchema;
+        recordedOutputSchemas?.[name] ?? outputSchema;
       const output: StandardSchemaWithJSON | undefined =
         advertisedOutputSchema === undefined
           ? undefined

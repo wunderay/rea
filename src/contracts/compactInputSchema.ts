@@ -24,6 +24,13 @@ import { fallbackPropertyDescription } from "./propertyFallbackDescriptions.js";
 // per-tool byte budget, and in the portable advertised dialect. Canonical
 // server-side validation remains unchanged.
 
+/**
+ * Budget of the `full` input presentation: no byte or depth bound, so the
+ * complete validation structure is advertised whenever it projects into the
+ * portable dialect.
+ */
+export const FULL_INPUT_SCHEMA_BUDGET_BYTES = Number.MAX_SAFE_INTEGER;
+
 export type AdvertisedInputSchemaPresentation = "inline" | "reduced";
 
 /** Budget selected by the caller for compact MCP input-schema presentation. */
@@ -122,7 +129,9 @@ const fitsInline = (
   serializedBytes(schema) <= budgetBytes &&
   schemaDepth(schema) <= COMPACT_SCHEMA_MAX_DEPTH &&
   !hasAdvertisedInputDialectViolation(schema, {
-    skipRootBounds: budgetBytes <= ADVERTISED_INPUT_SCHEMA_MAX_BYTES,
+    skipRootBounds:
+      budgetBytes <= ADVERTISED_INPUT_SCHEMA_MAX_BYTES ||
+      budgetBytes >= FULL_INPUT_SCHEMA_BUDGET_BYTES,
   });
 
 /**

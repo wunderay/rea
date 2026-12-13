@@ -19,6 +19,7 @@ import { reportMcpTransportError } from "./reportMcpTransportError.js";
 import { OwnedMcpServers } from "./OwnedMcpServers.js";
 import {
   COMPACT_INPUT_SCHEMA_PRESENTATION,
+  resolveMcpOutputSchemaProfile,
   type McpOutputSchemaProfile,
 } from "../contracts/mcpSchemaPresentation.js";
 import { errorMessage } from "../kernel/errorMessage.js";
@@ -33,7 +34,7 @@ const deferredCatalogDigests = (
   catalog: RecordedMcpCatalog,
   profile: McpOutputSchemaProfile | undefined,
 ): RecordedMcpCatalog["identity"]["digests"] =>
-  RECORDED_CATALOG_DIGEST_PROFILES?.[profile ?? "off"] ??
+  RECORDED_CATALOG_DIGEST_PROFILES?.[resolveMcpOutputSchemaProfile(profile)] ??
   catalog.identity.digests;
 
 /** Verify the build-owned artifact before trusting its exact typed projection. */
@@ -153,9 +154,16 @@ export const runDeferred = async (
   // or compact when recorded); canonical result validation loads on first use.
   // A catalog recorded before compact outputs existed falls back to eager.
   let firstCatalog: RecordedMcpCatalog | undefined = readCatalog();
+  const outputProfile = resolveMcpOutputSchemaProfile(
+    config.mcpOutputSchemaProfile,
+  );
   if (
-    config.mcpOutputSchemaProfile === "compact" &&
-    firstCatalog.compactOutputSchemas === undefined
+    (outputProfile === "compact" &&
+      firstCatalog.compactOutputSchemas === undefined) ||
+    (outputProfile === "full" &&
+      firstCatalog.fullOutputSchemas === undefined) ||
+    // Recorded tools carry compact input schemas; full input is presented live.
+    config.mcpInputSchemaProfile === "full"
   ) {
     const { runEager } = await import("./eagerRuntime.js");
     return runEager(dependencies, config);

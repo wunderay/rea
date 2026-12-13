@@ -164,20 +164,18 @@ export const MAX_GHIDRA_DECOMPILE_TIMEOUT_SECONDS = Math.floor(
 );
 
 /**
- * tools/list page budget when `REA_MCP_TOOLS_LIST_PAGE_BYTES` is unset.
- * FastMCP's default SSE event cap is 1,048,576 bytes. 128 KiB of that stays
- * free for SSE framing and transport fields.
+ * tools/list page budget when `REA_MCP_TOOLS_LIST_PAGE_BYTES` is unset. The
+ * default is the maximum, so the complete catalog is returned in one
+ * response unless an operator selects a smaller page for a frame-capped
+ * client (FastMCP's default SSE event cap is 1,048,576 bytes).
  */
-export const DEFAULT_MCP_TOOLS_LIST_PAGE_BYTES = 917_504;
+export const DEFAULT_MCP_TOOLS_LIST_PAGE_BYTES = Number.MAX_SAFE_INTEGER;
 
 /** A page budget of zero admits nothing, so the setting starts at one byte. */
 export const MINIMUM_MCP_TOOLS_LIST_PAGE_BYTES = 1;
 
-/**
- * Largest tools/list page REA will advertise. This is FastMCP's default SSE
- * event cap. A larger JSON-RPC message cannot be delivered to that client.
- */
-export const MAXIMUM_MCP_TOOLS_LIST_PAGE_BYTES = 1_048_576;
+/** Largest tools/list page REA will advertise: any representable size. */
+export const MAXIMUM_MCP_TOOLS_LIST_PAGE_BYTES = Number.MAX_SAFE_INTEGER;
 
 /** Matching deadline used when the setting is unset. Today's fixed constant. */
 export const DEFAULT_REGEX_MATCHING_DEADLINE_MS = 5_000;

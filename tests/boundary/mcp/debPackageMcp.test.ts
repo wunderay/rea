@@ -60,7 +60,8 @@ it("advertises inspect_deb_package and reads package identity", async () => {
     });
     if (advertised === undefined)
       throw new Error("Missing advertised inspect_deb_package tool");
-    expect(advertised.outputSchema).toBeUndefined();
+    // The default full profile advertises the complete output schema.
+    expect(advertised.outputSchema).toBeDefined();
     expect(
       schemaValidation.assertions.validateSchema(
         canonicalOutputSchema(advertised.name),

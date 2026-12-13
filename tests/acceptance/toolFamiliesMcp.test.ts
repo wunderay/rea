@@ -19,9 +19,7 @@ it.each([
   async ({ outputProfile, scope, runtimeTools }) => {
     const { client, call } = await connectLocalToolsMcp({
       REA_MCP_TOOL_FAMILIES: scope,
-      ...(outputProfile === "compact"
-        ? { REA_MCP_OUTPUT_SCHEMA_PROFILE: outputProfile }
-        : {}),
+      REA_MCP_OUTPUT_SCHEMA_PROFILE: outputProfile,
     });
     const tools = (await client.listTools()).tools;
     const names = tools.map(({ name }) => name).sort();

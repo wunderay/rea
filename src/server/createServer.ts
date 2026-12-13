@@ -67,9 +67,9 @@ import {
   type ServerAnalysisSource,
 } from "./analysisAdmission.js";
 import {
+  inputSchemaPresentationForProfile,
   resolveMcpOutputSchemaProfile,
   type McpOutputSchemaProfile,
-  COMPACT_INPUT_SCHEMA_PRESENTATION,
 } from "../contracts/mcpSchemaPresentation.js";
 import { errorMessage } from "../kernel/errorMessage.js";
 
@@ -656,7 +656,7 @@ const outputSchemaProfile = (
   return resolveMcpOutputSchemaProfile(configured.value);
 };
 
-/** Only `compact` remains; the setting is still parsed so a removed value fails closed. */
+/** Compact by default; `full` advertises the complete input guidance. */
 const selectCompactInputSchemaPresentation = (
   environment: Readonly<NodeJS.ProcessEnv>,
 ): CompactInputSchemaPresentation => {
@@ -664,7 +664,7 @@ const selectCompactInputSchemaPresentation = (
     environment.REA_MCP_INPUT_SCHEMA_PROFILE,
   );
   if (!configured.ok) throw configured.error;
-  return COMPACT_INPUT_SCHEMA_PRESENTATION;
+  return inputSchemaPresentationForProfile(configured.value);
 };
 
 const createSessionRecorders = (

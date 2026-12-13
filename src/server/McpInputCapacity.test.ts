@@ -6,8 +6,6 @@ import { createToolResultDelivery } from "./toolResult.js";
 import { DEFAULT_MCP_MAX_INPUT_ELEMENTS } from "../config/mcpInputBudget.js";
 import { evidenceSchema } from "../domain/evidence.js";
 
-const defaultElements = DEFAULT_MCP_MAX_INPUT_ELEMENTS;
-
 const fixture = async (maximum?: number, element: z.ZodType = z.unknown()) => {
   let validations = 0;
   let calls = 0;
@@ -60,7 +58,7 @@ const refusal = (result: Awaited<ReturnType<Client["callTool"]>>): unknown => {
 };
 
 it("refuses oversized Evidence arrays before canonical validation can expand diagnostics", async () => {
-  const f = await fixture(undefined, evidenceSchema);
+  const f = await fixture(1_023, evidenceSchema);
   const result = await f.client.callTool({
     name: "capacity_probe",
     arguments: { values: Array.from({ length: 1_024 }, () => ({})) },
@@ -74,12 +72,23 @@ it("refuses oversized Evidence arrays before canonical validation can expand dia
       details: {
         operation: "capacity_probe",
         resource: "transport",
-        reported_limits: { max_input_elements: defaultElements },
+        reported_limits: { max_input_elements: 1_023 },
       },
     },
   });
   expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(4096);
   await f.client.ping();
+});
+
+it("admits large arguments when no allowance is selected", async () => {
+  expect(DEFAULT_MCP_MAX_INPUT_ELEMENTS).toBe(Number.MAX_SAFE_INTEGER);
+  const f = await fixture();
+  const result = await f.client.callTool({
+    name: "capacity_probe",
+    arguments: { values: Array.from({ length: 4_096 }, (_, index) => index) },
+  });
+  expect(result.isError).not.toBe(true);
+  expect(f.calls()).toBe(1);
 });
 
 it("counts nested object members as well as array elements before validation", async () => {

@@ -18,7 +18,10 @@ import type { RegexWorkerHeapRequest } from "./regexWorkerHeapRequest.js";
 import type { HopperCallerScanBudget } from "./hopperCallerScanBudget.js";
 import type { ConfigurationError } from "../domain/configurationErrors.js";
 import type { AnalysisSettingId } from "../domain/analysisSettings.js";
-import type { McpOutputSchemaProfile } from "../contracts/mcpSchemaPresentation.js";
+import type {
+  McpInputSchemaProfile,
+  McpOutputSchemaProfile,
+} from "../contracts/mcpSchemaPresentation.js";
 
 export interface AppConfig {
   readonly mcpToolFamilies?: readonly McpToolFamilies[number][];
@@ -27,6 +30,7 @@ export interface AppConfig {
   /** Selected tools/list page budget; absent keeps the default page. */
   readonly mcpToolsListPageBudget?: McpToolsListPageBudget;
   readonly mcpOutputSchemaProfile?: McpOutputSchemaProfile;
+  readonly mcpInputSchemaProfile?: McpInputSchemaProfile;
   readonly mcpToolCatalogProfile?: McpToolCatalogProfile;
   readonly analysisProvider: AnalysisProviderSelector;
   readonly idaMcpConfigPath?: string;

@@ -29,7 +29,7 @@ export const DEFAULT_MCP_TOOLS_LIST_PAGE_BUDGET: McpToolsListPageBudget = {
   maximumBytes: MAXIMUM_MCP_TOOLS_LIST_PAGE_BYTES,
 };
 
-const pageBudgetConstraint = `${MCP_TOOLS_LIST_PAGE_BUDGET_SETTING} must be a positive decimal integer from ${String(MINIMUM_MCP_TOOLS_LIST_PAGE_BYTES)} to ${String(MAXIMUM_MCP_TOOLS_LIST_PAGE_BYTES)} bytes; the default is ${String(DEFAULT_MCP_TOOLS_LIST_PAGE_BYTES)} bytes. A page above ${String(MAXIMUM_MCP_TOOLS_LIST_PAGE_BYTES)} bytes cannot fit FastMCP's default SSE event.`;
+const pageBudgetConstraint = `${MCP_TOOLS_LIST_PAGE_BUDGET_SETTING} must be a positive decimal integer from ${String(MINIMUM_MCP_TOOLS_LIST_PAGE_BYTES)} to ${String(MAXIMUM_MCP_TOOLS_LIST_PAGE_BYTES)} bytes; the default is ${String(DEFAULT_MCP_TOOLS_LIST_PAGE_BYTES)} bytes. Select 917504 or less for a client that caps one SSE event at 1,048,576 bytes.`;
 
 /** Optional decimal byte count for one tools/list page. */
 export const mcpToolsListPageBytesSchema = positiveDecimalIntegerSchema(

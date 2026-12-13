@@ -255,8 +255,8 @@ describe("production MCP doctor", () => {
         import { RECORDED_CATALOG_DIGEST_PROFILES as profiles } from "./dist/contracts/catalog/recordedCatalogDigests.js";
         import { COMPACT_INPUT_SCHEMA_BUDGET_BYTES as budgetBytes } from "./dist/contracts/mcpSchemaPresentation.js";
         assert.ok(Object.isFrozen(profiles));
-        assert.deepEqual(Object.keys(profiles).sort(), ["compact", "off"]);
-        for (const output of ["compact", "off"]) {
+        assert.deepEqual(Object.keys(profiles).sort(), ["compact", "full", "off"]);
+        for (const output of ["compact", "full", "off"]) {
           const identity = createCatalogIdentity({ outputSchemaProfile: output });
           assert.equal(identity.digests, profiles[output]);
           assert.ok(Object.isFrozen(identity.digests));
@@ -584,9 +584,10 @@ describe("production MCP doctor output", () => {
 });
 
 describe("production MCP doctor probe validation", () => {
-  // The default lists no output schemas and `compact` lists widened ones; the
-  // doctor validates the reply against the canonical contract under each.
-  it.each([undefined, "compact"] as const)(
+  // The default lists complete output schemas, `compact` widened ones and
+  // `off` none; the doctor validates the reply against the canonical contract
+  // under each.
+  it.each([undefined, "compact", "off"] as const)(
     "reports schema-invalid probes and mismatched inventory from the child (output profile %s)",
     async (outputProfile) => {
       const root = await createTestTempDirectory("rea-mcp-doctor-reply-");
@@ -615,7 +616,7 @@ describe("production MCP doctor probe validation", () => {
         const tools = await client.listTools();
         expect(
           tools.tools.some(({ outputSchema }) => outputSchema !== undefined),
-        ).toBe(outputProfile !== undefined);
+        ).toBe(outputProfile !== "off");
         removedToolName =
           tools.tools.find(({ name }) => name !== "binary_session")?.name ?? "";
         if (removedToolName === "")

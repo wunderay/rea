@@ -4,7 +4,10 @@ import {
   INFERIOR_DISPOSITIONS,
 } from "../domain/debuggerSessionErrors.js";
 
-import { absoluteLocalPathStringSchema } from "../domain/localPath.js";
+import {
+  absoluteLocalPathStringSchema,
+  localPathStringSchema,
+} from "../domain/localPath.js";
 import {
   commandEvidenceDetailSchema,
   gdbCommandResultSchema,
@@ -38,7 +41,7 @@ export const GDB_TOOL_CONTRACTS = [
         .describe(
           "Initial file to hash and load, without running it. Later command Evidence retains this initial target identity; it does not establish the current inferior.",
         ),
-      inferior_tty: absoluteLocalPathStringSchema
+      inferior_tty: localPathStringSchema
         .optional()
         .describe(
           "Caller-selected terminal path for future inferior runs. GDB must report the exact configured path before the session is ready.",

@@ -19,7 +19,7 @@ workspaceCliTest(
     expect(output).toMatchObject({
       args: { properties: { archive: { minLength: 1 } } },
     });
-    expect(output.args).not.toHaveProperty("properties.archive.default");
+    expect(output.args).toHaveProperty("properties.archive.default", ".");
     const validate = new Ajv2020({ strict: false }).compile(output.args);
     expect(validate({ path: "Static.app", archive: "" })).toBe(false);
     expect(validate({ path: "Static.app", archive: "Model\u0000.plist" })).toBe(

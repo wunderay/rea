@@ -409,18 +409,6 @@ it.each([
     { path: "/tmp/firmware.bin", output_directory: "relative-output" },
     "output_directory",
   ],
-  ["inspect_pcap_capture", { path: "capture.pcap" }, "path"],
-  [
-    "start_rizin_debug_session",
-    { path: "program", inferior_tty: "/dev/pts/7" },
-    "path",
-  ],
-  [
-    "start_rizin_debug_session",
-    { path: "/tmp/program", inferior_tty: "pts/7" },
-    "inferior_tty",
-  ],
-  ["start_gdb_session", { inferior_tty: "pts/7" }, "inferior_tty"],
 ] as const)(
   "refuses a relative local path for %s through the advertised MCP contract",
   async (name, arguments_, field) => {
@@ -440,6 +428,32 @@ it.each([
         },
       },
     );
+  },
+);
+
+it.each([
+  ["inspect_pcap_capture", { path: "capture.pcap" }, "path"],
+  [
+    "start_rizin_debug_session",
+    { path: "program", inferior_tty: "/dev/pts/7" },
+    "path",
+  ],
+  [
+    "start_rizin_debug_session",
+    { path: "/tmp/program", inferior_tty: "pts/7" },
+    "inferior_tty",
+  ],
+  ["start_gdb_session", { inferior_tty: "pts/7" }, "inferior_tty"],
+] as const)(
+  "admits a relative local path for %s through the advertised MCP contract",
+  async (name, arguments_, field) => {
+    const { call } = await sharedMcp();
+    const result = await call(name, arguments_);
+    if (result.isError !== true) return;
+    // Any later failure comes from the provider, not the path contract.
+    expect(
+      JSON.stringify(parseMcpToolError(result).error.details ?? {}),
+    ).not.toContain(`"path":["${field}"],"reason":"invalid_format"`);
   },
 );
 

@@ -17,12 +17,11 @@ import {
 import { measureMcpResultWithinBudget } from "./toolResultEncoding.js";
 
 /**
- * One tools/list page must fit a single SSE event under the strictest known
- * client limit: FastMCP's default 1,048,576-byte event cap (#9093). The
- * default budget covers the whole serialized JSON-RPC response and leaves
- * 128 KiB of headroom for SSE framing and transport-added fields. Catalogs
- * that fit are returned in one response, exactly as before; only oversized
- * catalogs page. `REA_MCP_TOOLS_LIST_PAGE_BYTES` overrides the budget.
+ * By default the complete catalog is returned in one tools/list response.
+ * `REA_MCP_TOOLS_LIST_PAGE_BYTES` selects a smaller page budget, covering
+ * the whole serialized JSON-RPC response, for a client that caps one SSE
+ * event (FastMCP's default is 1,048,576 bytes, #9093); only catalogs larger
+ * than the selected budget page.
  */
 
 /** Opaque tools/list cursor: an offset into one snapshot of the catalog. */

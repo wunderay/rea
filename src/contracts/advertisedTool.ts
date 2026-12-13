@@ -8,14 +8,19 @@ import {
   type CompactOutputSchemaPresentation,
 } from "./compactOutputSchema.js";
 
+/** Advertise the canonical output schema unchanged. */
+export type CanonicalOutputSchemaPresentation = "canonical";
+
 /**
  * Output advertisements recorded for named tools. Every other listed tool,
- * including one registered live after the catalog was recorded, is compacted
+ * including one registered live after the catalog was recorded, is presented
  * with `live`.
  */
 export interface RecordedOutputAdvertisement {
   readonly recordedTools: ReadonlySet<string>;
-  readonly live: CompactOutputSchemaPresentation;
+  readonly live:
+    | CompactOutputSchemaPresentation
+    | CanonicalOutputSchemaPresentation;
 }
 
 // The one owner of what a client receives for a tool: its description, input
@@ -38,6 +43,7 @@ export interface AdvertisedToolPresentation {
    */
   readonly output:
     | CompactOutputSchemaPresentation
+    | CanonicalOutputSchemaPresentation
     | RecordedOutputAdvertisement
     | undefined;
 }
@@ -114,15 +120,15 @@ export const advertiseToolOutput = (
   toolName?: string,
 ): Record<string, unknown> | undefined => {
   if (presentation === undefined) return undefined;
+  if (presentation === "canonical") return outputSchema;
   let budgetBytes: number | undefined;
-  if (
-    typeof presentation === "object" &&
-    presentation !== null &&
-    "recordedTools" in presentation
-  ) {
-    // Named recorded tools already carry their bounded schema.
+  if ("recordedTools" in presentation) {
+    // Named recorded tools already carry their presented schema.
     if (toolName === undefined || !presentation.recordedTools.has(toolName))
-      budgetBytes = presentation.live.budgetBytes;
+      budgetBytes =
+        presentation.live === "canonical"
+          ? undefined
+          : presentation.live.budgetBytes;
   } else {
     budgetBytes = presentation.budgetBytes;
   }

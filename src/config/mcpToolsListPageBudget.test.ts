@@ -24,7 +24,7 @@ describe("REA_MCP_TOOLS_LIST_PAGE_BYTES", () => {
     });
   });
 
-  it.each(["0", "-1", "1.5", "1048577", " 917504", "abc"])(
+  it.each(["0", "-1", "1.5", "9007199254740992", " 917504", "abc"])(
     "refuses %s instead of ignoring it",
     (value) => {
       const parsed = parseMcpToolsListPageBudget(value);

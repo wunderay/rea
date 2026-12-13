@@ -21,6 +21,10 @@ export interface RecordedMcpCatalog {
   readonly compactOutputSchemas?: Readonly<
     Record<string, Record<string, unknown>>
   >;
+  /** Complete output advertisements recorded at build time, by tool name. */
+  readonly fullOutputSchemas?: Readonly<
+    Record<string, Record<string, unknown>>
+  >;
   readonly toolFamilies: Readonly<Record<string, ToolFamilyId>>;
   readonly promptRequirements: Readonly<Record<string, readonly string[]>>;
   /** Tool names derived from canonical Evidence-input declarations at build time. */

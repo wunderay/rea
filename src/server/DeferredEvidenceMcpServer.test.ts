@@ -102,8 +102,9 @@ const fixture = async (
     readonly progressive?: boolean;
     readonly unionOutput?: boolean;
     readonly mode?: "legacy" | "auto";
-    readonly outputProfile?: "compact";
+    readonly outputProfile?: "compact" | "full";
     readonly compactOutputSchema?: Record<string, unknown>;
+    readonly fullOutputSchema?: Record<string, unknown>;
   } = {},
 ) => {
   const calls = vi.fn<(n: number, context: ServerContext) => void>();
@@ -121,6 +122,9 @@ const fixture = async (
     ...(options.compactOutputSchema === undefined
       ? {}
       : { compactOutputSchemas: { fixture: options.compactOutputSchema } }),
+    ...(options.fullOutputSchema === undefined
+      ? {}
+      : { fullOutputSchemas: { fixture: options.fullOutputSchema } }),
   };
   const server = new DeferredEvidenceMcpServer(
     options.evidenceReferenceAlternative
@@ -185,9 +189,8 @@ const fixture = async (
     {
       maximumInputElements: options.maximumInputElements,
       toolsListPageBudget: options.toolsListPageBudget,
-      ...(options.outputProfile === undefined
-        ? {}
-        : { outputProfile: options.outputProfile }),
+      // Most cases exercise discovery and runtime sharing without outputs.
+      outputProfile: options.outputProfile ?? "off",
     },
   );
   const client = new Client(
@@ -258,6 +261,19 @@ it("compacts live discovery output and serves the recorded compact schema", asyn
     (await f.client.listTools()).tools.find((tool) => tool.name === "fixture")
       ?.outputSchema,
   ).toEqual(recordedOutput);
+});
+
+it("serves recorded complete output schemas under the full profile", async () => {
+  const recordedOutput = z.toJSONSchema(output);
+  const f = await fixture({
+    outputProfile: "full",
+    fullOutputSchema: recordedOutput,
+  });
+  expect(
+    (await f.client.listTools()).tools.find((tool) => tool.name === "fixture")
+      ?.outputSchema,
+  ).toEqual(recordedOutput);
+  expect(f.loads()).toBe(0);
 });
 
 it("loads cold definitions without initializing analysis and preserves canonical validation and identity", async () => {

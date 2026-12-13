@@ -102,6 +102,16 @@ const recordCatalog = async () => {
         tool.outputSchema === undefined ? [] : [[tool.name, tool.outputSchema]],
       ),
     );
+    // Record the complete schemas the default full output profile advertises.
+    const { client: fullClient } = await connectRecorder(
+      { ...environment, REA_MCP_OUTPUT_SCHEMA_PROFILE: "full" },
+      "rea-catalog-recorder-full",
+    );
+    const fullOutputSchemas = Object.fromEntries(
+      (await fullClient.listTools()).tools.flatMap((tool) =>
+        tool.outputSchema === undefined ? [] : [[tool.name, tool.outputSchema]],
+      ),
+    );
     const prompts = (await client.listPrompts()).prompts.map((prompt) => {
       const contract = PROMPT_CONTRACTS.find(
         (candidate) => candidate.name === prompt.name,
@@ -118,6 +128,7 @@ const recordCatalog = async () => {
       identity: server.catalogIdentity,
       tools,
       compactOutputSchemas,
+      fullOutputSchemas,
       toolFamilies: Object.fromEntries(
         tools.map(({ name }) => {
           const family = toolFamilyId(name);

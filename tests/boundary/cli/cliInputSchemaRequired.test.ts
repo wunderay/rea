@@ -213,8 +213,10 @@ describe("CLI advertised input schemas", () => {
     expect(args({})).toBe(false);
     expect(options({})).toBe(true);
     expect(options({ limit: 0 })).toBe(false);
-    expect(advertised.args?.properties?.["archive"]).not.toHaveProperty(
+    // The archive path defaults to "." again.
+    expect(advertised.args?.properties?.["archive"]).toHaveProperty(
       "default",
+      ".",
     );
     expect(advertised.options?.properties?.["limit"]).toMatchObject({
       default: 20_000,
@@ -852,13 +854,12 @@ describe("reference-source outline-depth input schema", () => {
       expect(validate(parsed.data)).toBe(true);
       expect(validate({ outlineDepth: token, detail: "summary" })).toBe(true);
     }
-    for (const token of [
-      "0x2",
-      "2e0",
-      "-1",
-      "9007199254740992",
-      "09007199254740992",
-    ])
+    // Hexadecimal and exponent spellings are accepted again.
+    for (const token of ["0x2", "2e0"])
+      expect(validate({ outlineDepth: token, detail: "summary" }), token).toBe(
+        true,
+      );
+    for (const token of ["-1", "9007199254740992", "09007199254740992"])
       expect(validate({ outlineDepth: token, detail: "summary" }), token).toBe(
         false,
       );

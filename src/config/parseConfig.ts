@@ -145,6 +145,9 @@ export const parseConfig = (
             source: "setting",
           },
         }),
+    ...(env.REA_MCP_INPUT_SCHEMA_PROFILE === undefined
+      ? {}
+      : { mcpInputSchemaProfile: env.REA_MCP_INPUT_SCHEMA_PROFILE }),
     ...(env.REA_MCP_OUTPUT_SCHEMA_PROFILE === undefined
       ? {}
       : { mcpOutputSchemaProfile: env.REA_MCP_OUTPUT_SCHEMA_PROFILE }),

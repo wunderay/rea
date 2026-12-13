@@ -484,10 +484,10 @@ and Claude Code reports that autocompact is thrashing. To avoid this:
 The sizes above come from REA's own `tools/list`. A live Claude Code session
 against DeepSeek's API is unverified.
 
-Output schemas are omitted by default (`"REA_MCP_OUTPUT_SCHEMA_PROFILE": "off"`).
-`"compact"` bounds every advertised output schema. Both profiles keep canonical
-result validation and complete structured results; `compact` keeps a widened
-root shape and `off` advertises nothing. See [MCP output schema
+Complete output schemas are advertised by default (`"REA_MCP_OUTPUT_SCHEMA_PROFILE": "full"`).
+`"compact"` bounds every advertised output schema and `"off"` omits them. All
+profiles keep canonical result validation and complete structured results;
+`compact` keeps a widened root shape and `off` advertises nothing. See [MCP output schema
 profiles](../reference/mcp-contracts.md#output-schemas).
 
 ## Kimi Code
@@ -853,10 +853,9 @@ For this failure, inspect the active MCP launch command and refresh the REA
 installation that command actually runs. A configured package selector or the
 installed skill version alone does not identify a cached or still-running
 server. Follow [installation and update guidance](installation.md#diagnose-update-and-remove).
-REA advertises compact input schemas. A registration that still sets
-`REA_MCP_INPUT_SCHEMA_PROFILE = "full"` in `$CODEX_HOME/config.toml`
-(`~/.codex/config.toml` by default) fails at startup, so remove that key and
-restart/reconnect Codex. Compact advertisement preserves the
+REA advertises compact input schemas by default. `REA_MCP_INPUT_SCHEMA_PROFILE = "full"`
+in `$CODEX_HOME/config.toml` (`~/.codex/config.toml` by default) selects the
+complete input guidance instead. Compact advertisement preserves the
 tool inventory and canonical server validation while reducing advertised input
 detail. The probes in [#5160](https://github.com/morluto/rea/issues/5160) covered
 individual tools through one gateway, not the entire current catalog or a

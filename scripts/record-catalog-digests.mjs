@@ -22,7 +22,7 @@ const profiles = Object.entries(digestProfiles)
   )
   .join(",");
 const defaultCounts = JSON.stringify(DEFAULT_CATALOG_IDENTITY.counts);
-const defaultDigests = JSON.stringify(digestProfiles.off);
+const defaultDigests = JSON.stringify(digestProfiles.full);
 await writeFile(
   join(compiledRoot, "contracts/catalog/recordedCatalogDigests.js"),
   `/** Recorded from compiled catalog profiles by scripts/record-catalog-digests.mjs; do not edit. */\nexport const RECORDED_CATALOG_DIGEST_PROFILES = Object.freeze({${profiles}});\nexport const RECORDED_DEFAULT_CATALOG_IDENTITY = Object.freeze({ counts: Object.freeze(${defaultCounts}), digests: Object.freeze(${defaultDigests}) });\n`,

@@ -50,6 +50,7 @@ import {
   advertisedToolPresentation,
   resolveMcpOutputSchemaProfile,
   type McpOutputSchemaProfile,
+  type RecordedOutputProfile,
   COMPACT_INPUT_SCHEMA_PRESENTATION,
 } from "../contracts/mcpSchemaPresentation.js";
 import { ErrorEvidenceTransport } from "./ErrorEvidenceTransport.js";
@@ -355,7 +356,7 @@ export class EvidenceMcpServerCore extends RequestTrackingMcpServer {
     compactPresentation: CompactInputSchemaPresentation = COMPACT_INPUT_SCHEMA_PRESENTATION,
     outputSchemaProfile:
       | McpOutputSchemaProfile
-      | "recorded" = resolveMcpOutputSchemaProfile(undefined),
+      | RecordedOutputProfile = resolveMcpOutputSchemaProfile(undefined),
     identity?: ReturnType<typeof createCatalogIdentity>,
     readonly advertisedToolFamilies:
       | ReadonlySet<string>

@@ -4,7 +4,7 @@ import { MCP_OUTPUT_SCHEMA_PROFILES } from "../contracts/mcpSchemaPresentation.j
 import { optionalSettingParser } from "./optionalSetting.js";
 
 const profileConstraint =
-  'REA_MCP_OUTPUT_SCHEMA_PROFILE must be "off" (default) or "compact". The off profile omits output schemas; compact advertises every output schema within a 4,096-byte budget. The "full" output profile was removed: remove the setting or select "compact". Both keep canonical server-side validation and complete structured content.';
+  'REA_MCP_OUTPUT_SCHEMA_PROFILE must be "full" (default), "compact", or "off". The full profile advertises complete output schemas; compact advertises every output schema within a 4,096-byte budget; off omits output schemas. All keep canonical server-side validation and complete structured content.';
 
 /** Select whether tools/list carries bounded output contracts. */
 export const mcpOutputSchemaProfileSchema = z.enum(MCP_OUTPUT_SCHEMA_PROFILES, {

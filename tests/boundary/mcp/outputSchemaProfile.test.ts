@@ -296,24 +296,18 @@ it("rejects canonical-invalid output that the reduced advertisement accepts", as
 });
 
 it.each(["REA_MCP_INPUT_SCHEMA_PROFILE", "REA_MCP_OUTPUT_SCHEMA_PROFILE"])(
-  "rejects a retained full profile in $0 at server startup",
+  "starts with the full profile in %s",
   async (setting) => {
-    await expect(
-      createApplicationMcpHarness({
-        serverOptions: { environment: { [setting]: "full" } },
-      }),
-    ).rejects.toMatchObject({
-      settings: [
-        {
-          setting,
-          constraint: expect.stringMatching(/full.*removed.*compact/u),
-        },
-      ],
+    const harness = await createApplicationMcpHarness({
+      serverOptions: { environment: { [setting]: "full" } },
     });
+    onTestFinished(() => harness.close());
+    const { tools } = await harness.client.listTools();
+    expect(tools).toHaveLength(TOOL_CONTRACTS.length);
   },
 );
 
-it("omits output schemas by default and still delivers validated structured results", async () => {
+it("advertises complete output schemas by default and delivers validated structured results", async () => {
   const session = createTestBinarySession(() => {
     throw new Error("No deep provider may start for a catalog listing");
   });
@@ -335,10 +329,8 @@ it("omits output schemas by default and still delivers validated structured resu
   const { tools } = await client.listTools();
   expect(tools).toHaveLength(TOOL_CONTRACTS.length);
   expect(
-    tools.filter(({ outputSchema }) => outputSchema !== undefined),
+    tools.filter(({ outputSchema }) => outputSchema === undefined),
   ).toEqual([]);
-  // The SDK client accepts structured content from a tool without a listed
-  // output schema; REA validated it against the canonical contract.
   const result = await client.callTool({
     name: "list_unknowns",
     arguments: {},

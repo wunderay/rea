@@ -52,10 +52,8 @@ processTest.for([
         assert.notEqual(imported.isError, true, JSON.stringify(imported));
         const inline = await client.callTool({ name: "compare_functions",
           arguments: { left: evidence, right: evidence } });
-        assert.equal(inline.isError, true, JSON.stringify(inline));
-        const error = JSON.parse(inline.content.find(item => item.type === "text").text).error;
-        assert.equal(error.code, "resource_constraint");
-        assert.equal(error.details.reported_limits.max_input_elements, 1024);
+        // No element allowance applies by default, so inline Evidence compares.
+        assert.notEqual(inline.isError, true, JSON.stringify(inline).slice(0, 2000));
 
         // Execute the same request producer used by both real-provider controls.
         const compared = await compareRetainedFunctionEvidence(client, evidence);

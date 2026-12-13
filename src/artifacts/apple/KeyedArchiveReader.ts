@@ -71,10 +71,7 @@ const MAX_BYTES = 64 * 1024 * 1024;
 const MAX_DECODE_BYTES = 8 * MAX_BYTES;
 
 /** Share typed selector validation across bundle and standalone reads. */
-const parseKeyedArchiveInput = (
-  parameters: unknown,
-  target: "standalone" | "bundle",
-) => {
+const parseKeyedArchiveInput = (parameters: unknown) => {
   const parsed = keyedArchiveInputSchema.safeParse(parameters);
   if (!parsed.success)
     throw analysisInputErrorFromIssues(
@@ -83,12 +80,7 @@ const parseKeyedArchiveInput = (
       parameters,
       { cause: parsed.error },
     );
-  if (parsed.data.path === undefined && target === "bundle")
-    throw archivePathError(
-      "missing_argument",
-      "Select a keyed archive path relative to the active app bundle.",
-    );
-  return { ...parsed.data, path: parsed.data.path ?? "." };
+  return parsed.data;
 };
 
 /** Parse inert plist bytes, preserving data and dates with explicit typed values. */
@@ -212,7 +204,7 @@ interface BundleKeyedArchiveInput {
 export const inspectBundleKeyedArchive = (input: BundleKeyedArchiveInput) => {
   const resources = input.resources ?? new ArtifactResourceScope();
   return resources.run(async () => {
-    const selected = parseKeyedArchiveInput(input.parameters, "bundle");
+    const selected = parseKeyedArchiveInput(input.parameters);
     return withBundleReader(
       "inspect_keyed_archive",
       resources,
@@ -233,7 +225,7 @@ export const inspectStandaloneKeyedArchive = (input: {
   readonly signal?: AbortSignal;
 }) =>
   input.resources.run(async () => {
-    const selected = parseKeyedArchiveInput(input.parameters, "standalone");
+    const selected = parseKeyedArchiveInput(input.parameters);
     const selectedBasename = basename(input.selectedPath);
     const physicalBasename = basename(input.path);
     const basenames = [...new Set([selectedBasename, physicalBasename])];
@@ -497,7 +489,7 @@ const decodeSelectedArchive = (
 
 /** A caller-selected archive path, not the artifact, failed its constraint. */
 const archivePathError = (
-  reason: "missing_argument" | "invalid_format" | "invalid_value",
+  reason: "invalid_format" | "invalid_value",
   message: string,
 ) =>
   new AnalysisInputError("inspect_keyed_archive", undefined, [
