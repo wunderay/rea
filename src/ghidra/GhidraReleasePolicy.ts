@@ -6,11 +6,12 @@ export const SUPPORTED_GHIDRA_VERSION = "12.2";
 export const SUPPORTED_GHIDRA_JAVA_MAJOR = 25;
 /**
  * Oldest minor on the verified major that can compile the packaged bridge.
- * Ghidra 12.2 replaced `PrototypeModel.getStorageLocations(Program, DataType[], boolean)`
- * with a four-argument form. 12.1.x has only the three-argument method, so the
- * bridge does not compile there.
+ * Ghidra 12.2 added a four-argument `PrototypeModel.getStorageLocations` and
+ * deprecated the three-argument form that 12.1.x has; the bridge selects the
+ * form at run time, so 12.1 compiles too. 12.0.x lacks the DWARF attribute API
+ * the RISC-V calling-convention script uses.
  */
-export const ADMITTED_GHIDRA_MINOR_FLOOR = 2;
+export const ADMITTED_GHIDRA_MINOR_FLOOR = 1;
 
 /** Numeric Ghidra release read from `application.version`. */
 interface GhidraReleaseVersion {

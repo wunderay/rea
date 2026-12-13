@@ -20,7 +20,7 @@ describe("Ghidra release admission", () => {
   it("verifies the pinned build and JDK major", () => {
     expect(SUPPORTED_GHIDRA_VERSION).toBe("12.2");
     expect(SUPPORTED_GHIDRA_JAVA_MAJOR).toBe(25);
-    expect(ADMITTED_GHIDRA_MINOR_FLOOR).toBe(2);
+    expect(ADMITTED_GHIDRA_MINOR_FLOOR).toBe(1);
     expect(ghidraReleaseCompatibility("12.2")).toMatchObject({
       status: "verified",
       raw: "12.2",
@@ -68,7 +68,7 @@ describe("Ghidra release admission", () => {
   });
 
   it("admits other builds on the floor as compatible", () => {
-    for (const raw of ["12.2.1", "12.3", "12.2-DEV"]) {
+    for (const raw of ["12.1", "12.1.4", "12.2.1", "12.3", "12.2-DEV"]) {
       expect(ghidraReleaseCompatibility(raw).status).toBe("compatible");
       expect(ghidraReleaseAccepted(raw)).toBe(true);
       expect(unverifiedGhidraBuildLimitation(raw)).toBeTypeOf("string");
@@ -95,11 +95,11 @@ describe("Ghidra release admission", () => {
       expect(ghidraKnownProviderDefectLimitations(raw)).toEqual([openDefect]);
       expect(openDefect).not.toContain(GHIDRA_CLANG_O0_SWITCH_DEFECT.id);
     }
-    expect(ghidraReleaseLine()).toBe("12.x (>=12.2)");
+    expect(ghidraReleaseLine()).toBe("12.x (>=12.1)");
   });
 
   it("rejects builds below the compile floor and other majors", () => {
-    for (const raw of ["12.1.4", "12.1", "12.0.4", "11.4", "13.0.0"]) {
+    for (const raw of ["12.0.4", "12.0", "11.4", "13.0.0"]) {
       expect(ghidraReleaseCompatibility(raw).status).toBe("unsupported");
       expect(ghidraReleaseAccepted(raw)).toBe(false);
       expect(unverifiedGhidraBuildLimitation(raw)).toBeUndefined();
