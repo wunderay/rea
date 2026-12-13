@@ -15,6 +15,10 @@ import {
 import { ClientConfigurationPublication } from "./ClientConfigurationPublication.js";
 import { mergeClientConfigurationDocuments } from "./ClientConfigurationFiles.js";
 import {
+  prepareRegistration,
+  verifyEffectiveRegistration,
+} from "./McpRegistrationConfiguration.js";
+import {
   mcpClientRegistrationProfile,
   resolveMcpRegistrationClients,
   type McpRegistrationClient,
@@ -566,3 +570,43 @@ it.each([
     });
   },
 );
+
+it("re-checks layer authentication when another layer changes after preparation", async () => {
+  const root = await createTestTempDirectory("rea-registration-layer-race-");
+  const lower = join(root, "lower", "kilo.json");
+  const target = join(root, "project", "kilo.json");
+  await write(lower, { theme: "lower" });
+  await write(target, { theme: "target" });
+  const client = clientFor(target, [lower, target]);
+  const url = "https://fixture.invalid/mcp";
+  const prepared = expectResultValue(
+    await prepareRegistration(
+      target,
+      client,
+      { transport: "http", url },
+      HOST_PLATFORM.platform,
+    ),
+  );
+  expect(
+    await verifyEffectiveRegistration(prepared, prepared.contents),
+  ).toMatchObject({ ok: true });
+
+  await write(lower, {
+    mcp: {
+      rea: {
+        type: "remote",
+        url: "https://other.invalid/mcp",
+        headers: { Authorization: "fixture-not-a-credential" },
+      },
+    },
+  });
+  const verified = await verifyEffectiveRegistration(
+    prepared,
+    prepared.contents,
+  );
+  expect(verified).toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining("headers") },
+  });
+  expect(JSON.stringify(verified)).not.toContain("fixture-not-a-credential");
+});

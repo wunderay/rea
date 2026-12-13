@@ -25,6 +25,7 @@ import {
   readClientConfigurationFiles,
   readEffectiveClientRegistrationConfiguration,
   type ClientConfigurationFileError,
+  type ClientConfigurationSource,
   type ProjectConfigurationReadOptions,
   inlineCaution,
 } from "./ClientConfigurationFiles.js";
@@ -227,27 +228,15 @@ export const prepareRegistration = async (
   if (!effective.ok) return configurationLayerFailure(effective.error);
   const admitted = admitEffectiveLauncher(client, effective.value, launcher);
   if (!admitted.ok) return admitted;
-  if (launcher.transport === "http") {
-    const foreign = foreignRemoteAuthentication(
-      registrationTarget,
-      launcher.url,
-      effective.value === undefined
-        ? undefined
-        : effectiveClientServer(effective.value, PRODUCT_IDENTITY.mcpServerKey),
-      layers
-        .filter(({ sourcePath }) => sourcePath !== client.configPath)
-        .map((layer) =>
-          effectiveClientServer(layer, PRODUCT_IDENTITY.mcpServerKey),
-        ),
-    );
-    if (foreign.length > 0)
-      return err(
-        new ConfigurationError(
-          `Another configuration layer gives the rea entry authentication settings (${foreign.join(", ")}) that were not written for this URL's origin, so the client would send them to the new server. Remove them from that layer, or register a URL on the origin they were written for; no settings were written.${inlineCaution(client)}`,
-          { diagnostics: { settings_path: client.configPath } },
-        ),
-      );
-  }
+  const authentication = admitRemoteAuthentication(
+    client,
+    launcher,
+    registrationTarget,
+    effective.value,
+    layers,
+    " No settings were written.",
+  );
+  if (!authentication.ok) return authentication;
   const project = await verifyProjectLauncher(
     client,
     launcher,
@@ -276,6 +265,41 @@ export const prepareRegistration = async (
     updated,
     contents: serialized.value,
   });
+};
+
+/**
+ * Refuse a remote registration when another layer contributes authentication
+ * settings that were not written for the selected URL's origin.
+ */
+const admitRemoteAuthentication = (
+  client: McpRegistrationClient,
+  launcher: ClientRegistrationConnection,
+  target: Parameters<typeof foreignRemoteAuthentication>[0],
+  effective: ClientConfigurationDocument | undefined,
+  layers: readonly ClientConfigurationSource[],
+  outcome: string,
+): Result<void, ConfigurationError> => {
+  if (launcher.transport !== "http") return ok(undefined);
+  const foreign = foreignRemoteAuthentication(
+    target,
+    launcher.url,
+    effective === undefined
+      ? undefined
+      : effectiveClientServer(effective, PRODUCT_IDENTITY.mcpServerKey),
+    layers
+      .filter(({ sourcePath }) => sourcePath !== client.configPath)
+      .map((layer) =>
+        effectiveClientServer(layer, PRODUCT_IDENTITY.mcpServerKey),
+      ),
+  );
+  return foreign.length === 0
+    ? ok(undefined)
+    : err(
+        new ConfigurationError(
+          `Another configuration layer gives the rea entry authentication settings (${foreign.join(", ")}) that were not written for this URL's origin, so the client would send them to the new server. Remove them from that layer, or register a URL on the origin they were written for.${outcome}${inlineCaution(client)}`,
+          { diagnostics: { settings_path: client.configPath } },
+        ),
+      );
 };
 
 const admitEffectiveLauncher = (
@@ -397,12 +421,19 @@ export const verifyEffectiveRegistration = async (
     { targetDocument: parsed.value },
   );
   if (!layers.ok) return configurationLayerFailure(layers.error);
-  const admitted = admitEffectiveLauncher(
+  const effective = mergeClientConfigurationDocuments(layers.value, platform);
+  const admitted = admitEffectiveLauncher(client, effective, launcher);
+  if (!admitted.ok) return admitted;
+  // Another layer can change between preparation and this re-read.
+  const authentication = admitRemoteAuthentication(
     client,
-    mergeClientConfigurationDocuments(layers.value, platform),
     launcher,
+    { dialect: parsed.value.dialect, profile: client.registrationProfile },
+    effective,
+    layers.value,
+    "",
   );
-  return admitted.ok
+  return authentication.ok
     ? verifyProjectLauncher(client, launcher, platform, prepared.path)
-    : admitted;
+    : authentication;
 };

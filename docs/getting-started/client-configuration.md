@@ -98,7 +98,8 @@ another host. In clients that merge layered settings field by field, a
 registration is refused when any other layer sets an authentication member
 without selecting a URL on the same origin in that same layer, since the
 member may have been written for another server; remove it from that layer or
-give that layer the URL it belongs to.
+give that layer the URL it belongs to. Setup repeats this check when it reads
+the settings back, so a layer edited while setup runs is caught too.
 
 Each client gets the remote entry its own documentation describes:
 
