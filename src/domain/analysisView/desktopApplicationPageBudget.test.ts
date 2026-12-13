@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import { UNKNOWN_EVIDENCE_SUBJECT } from "../../../tests/fixtures/evidenceSubject.js";
 import {
   inspectDesktopApplicationInputSchema,
@@ -7,6 +8,13 @@ import {
 } from "../desktopApplication.js";
 import { projectAnalysisView } from "./analysisView.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "./analysisViewErrors.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const rootPath = "/fixtures/app";
 const sha256 = "a".repeat(64);

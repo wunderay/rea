@@ -16,7 +16,7 @@ import {
   type CallToolRequestOptions,
 } from "@modelcontextprotocol/client";
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, onTestFinished, vi, afterAll } from "vitest";
 import { AndroidAnalysisService } from "../../../src/application/android/AndroidAnalysisService.js";
 import { JADX_RELEASE } from "../../../src/android/JadxRelease.js";
 import type { AndroidAnalysisPort } from "../../../src/ports/android/AndroidAnalysisPort.js";
@@ -54,6 +54,13 @@ import { writeOrderedZip } from "../../fixtures/artifactEntryOrder.js";
 import { expectProviderLaunchCleanup } from "../../support/process/expectProviderLaunchCleanup.js";
 import { createJadxProtocolFixture } from "../../fixtures/android/jadx.js";
 import { createMcpSchemaValidation } from "../../fixtures/mcpSchemaValidation.js";
+import { selectAnalysisViewPageBytesForTesting } from "../../../src/domain/analysisView/analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 async function assertAndroidPackageSelectedFacetContract(options: {
   client: Pick<Client, "callTool">;

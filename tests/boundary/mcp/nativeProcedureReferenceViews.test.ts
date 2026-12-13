@@ -1,6 +1,6 @@
 import { unknownTarget } from "../../../src/domain/targetIdentity.js";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
 import { createEvidence, parseEvidence } from "../../../src/domain/evidence.js";
 import { analysisViewResultSchema } from "../../../src/domain/analysisView/analysisViewResult.js";
 import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
@@ -8,6 +8,13 @@ import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import { callStructured } from "../../support/mcp/mcpFixture.js";
+import { selectAnalysisViewPageBytesForTesting } from "../../../src/domain/analysisView/analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const selected = {
   address: "0x1000",

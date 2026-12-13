@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import { ANALYSIS_EVIDENCE_PREDICATE } from "../evidence.js";
 import { ghidraFunctionDossier } from "../ghidraValues.fixture.js";
 import {
@@ -8,6 +9,13 @@ import {
 import { projectAnalysisView } from "./analysisView.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "./analysisViewErrors.js";
 import type { AnalysisViewParent } from "./analysisViewParent.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const ARTIFACT = { path: "/tmp/native-budget.bin", sha256: "b".repeat(64) };
 const PARENT_ID = `ev_${"a".repeat(64)}`;

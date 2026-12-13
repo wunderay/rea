@@ -129,6 +129,7 @@ const dependencySchema = z.strictObject({
   version: nullableText,
   include: nullableText,
   exclude: nullableText,
+  development_dependency: z.boolean().nullable(),
 });
 
 const dependencyGroupSchema = z.strictObject({
@@ -156,7 +157,6 @@ export const nugetNupkgSchema = z.strictObject({
       version: nullableText,
       authors: nullableText,
       description: nullableText,
-      development_dependency: z.boolean().nullable(),
     })
     .nullable(),
   license: z

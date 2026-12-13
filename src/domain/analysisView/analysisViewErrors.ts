@@ -6,12 +6,14 @@ import {
 } from "../analysisErrorCore.js";
 import { fixedAllowanceOptions } from "../fixedAllowanceRemediation.js";
 
+import {
+  ANALYSIS_VIEW_PAGE_ALLOWANCE,
+  ANALYSIS_VIEW_PAGE_BYTES,
+} from "./analysisViewPageAllowance.js";
+
+export { ANALYSIS_VIEW_PAGE_ALLOWANCE, ANALYSIS_VIEW_PAGE_BYTES };
+
 export const INSPECT_ANALYSIS_VIEW_OPERATION = "inspect_analysis_view" as const;
-
-export const ANALYSIS_VIEW_PAGE_BYTES = 1024 * 1024;
-
-export const ANALYSIS_VIEW_PAGE_ALLOWANCE =
-  "The 1,048,576-byte analysis-view page allowance";
 
 export const ANALYSIS_VIEW_REFUSAL_PARENT_NOTE =
   "Only the requested view projection was refused; the completed parent Evidence record remains available.";
@@ -24,15 +26,12 @@ const withParentNote = (narrowing: string): string =>
     : `${ANALYSIS_VIEW_REFUSAL_PARENT_NOTE} ${narrowing}`;
 
 /** Recovery belongs to the view projection, not to the MCP transport. */
-export const ANALYSIS_VIEW_PAGE_BUDGET_RECOVERY = fixedAllowanceOptions(
-  ANALYSIS_VIEW_PAGE_ALLOWANCE,
-  "bytes",
-  {
+export const analysisViewPageBudgetRecovery = () =>
+  fixedAllowanceOptions(ANALYSIS_VIEW_PAGE_ALLOWANCE, "bytes", {
     limit: ANALYSIS_VIEW_PAGE_BYTES,
     unit: "bytes",
     narrowing: ANALYSIS_VIEW_PAGE_NARROWING,
-  },
-);
+  });
 
 /** Refuse an oversized page while retaining the view's selection and recovery. */
 export const analysisViewPageTooLarge = (

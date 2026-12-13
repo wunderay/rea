@@ -1,7 +1,8 @@
 import { projectAnalysisView } from "./analysisView.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "./analysisViewErrors.js";
 import { createEmptyIl2cppMetadataFixture } from "../il2cpp/il2cppMetadata.fixture.js";
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import type { z } from "zod";
 import type { Il2cppMetadata } from "../il2cpp/il2cppMetadata.js";
 import { createEvidence } from "../evidence.js";
@@ -12,6 +13,13 @@ import {
   il2cppMetadataViewRequestSchema,
   projectIl2cppMetadataView as projectAdmittedIl2cppMetadataView,
 } from "./il2cppMetadataView.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 type Il2cppMetadataView = z.output<typeof il2cppMetadataViewRequestSchema>;
 

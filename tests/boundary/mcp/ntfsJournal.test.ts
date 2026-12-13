@@ -76,13 +76,14 @@ mcpTest(
       caller_input_paths: { mft_path: mftPath },
     });
     const expected = ntfsJournalResultSchema.parse(fromCli.normalized_result);
+    // The default detail page holds the first 32 MFT records.
+    expect(expected.mftMetadata.record_headers).toHaveLength(32);
     expect(expected).toMatchObject({
       mft: { path: mftPath, bytes: 33792 },
       journal: { path: journalPath, bytes: 224 },
       mftMetadata: {
         record_count: 33,
-        record_headers: [],
-        next_record_header_index: 0,
+        next_record_header_index: 32,
       },
       rows: [
         {

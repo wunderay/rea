@@ -79,12 +79,13 @@ export const androidJniSummarySchema = reportSchema
 /** Rows of each collection the summary previews at most. */
 const SUMMARY_PREVIEW = 16;
 /**
- * Serialized bytes the previews may use, so a summary stays within the
- * default agent result budget. A binding counts with the candidates and
- * declarations it brings in: one registration candidate can name hundreds
- * of same-signature declarations. Collection pages read the rest.
+ * Serialized bytes the previews may use. Previews are bounded by count only;
+ * collection pages read the rest.
  */
-const PREVIEW_BYTES = { relations: 16 * 1024, libraries: 8 * 1024 } as const;
+const PREVIEW_BYTES = {
+  relations: Number.POSITIVE_INFINITY,
+  libraries: Number.POSITIVE_INFINITY,
+} as const;
 
 type JniReport = z.output<typeof reportSchema>;
 

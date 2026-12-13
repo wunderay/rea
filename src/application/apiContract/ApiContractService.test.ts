@@ -7,7 +7,8 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "../../domain/analysisView/analysisViewPageAllowance.js";
 import { ArtifactResourceScope } from "../../resources/ArtifactResourceScope.js";
 import {
   API_CONTRACT_FACT_BYTES,
@@ -23,6 +24,13 @@ import { createTestTempDirectory } from "../../../tests/fixtures/temporaryDirect
 import { inspectApiContractEvidence } from "./ApiContractService.js";
 import * as readOwner from "./ApiContractRead.js";
 import * as parser from "../../domain/apiContract/parseApiContract.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const fixture = new URL(
   "../../../tests/fixtures/openapi/petstore.json.txt",

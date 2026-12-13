@@ -166,12 +166,12 @@ const graphqlMcp = lazyLocalToolsMcp({
   REA_MCP_TOOL_FAMILIES: "application,session",
 });
 
-it("continues a byte-limited GraphQL field page without losing rows", async () => {
+it("returns a GraphQL field page over the former 1 MiB bound whole", async () => {
   const root = await createTestTempDirectory("rea-graphql-page-bytes-");
   const path = join(root, "schema.graphql");
   const names = Array.from(
     { length: 64 },
-    (_, index) => `field_${String(index)}_${"a".repeat(50_000)}`,
+    (_, index) => `field_${String(index)}_${"a".repeat(12_000)}`,
   );
   await writeFile(
     path,
@@ -180,51 +180,34 @@ ${names.map((name) => `${name}: String`).join("\n")}
 }`,
   );
   const { call } = await graphqlMcp();
-  const selection = {
-    kind: "graphql-contract",
-    collection: "fields",
-    fields: ["name", "field_key"],
-    owner_type_names: ["Query"],
-    limit: 64,
-  } as const;
   const reply = await call("inspect_api_contract", {
     path,
     format: "graphql-sdl",
-    view: selection,
+    view: {
+      kind: "graphql-contract",
+      collection: "fields",
+      fields: ["name", "field_key"],
+      owner_type_names: ["Query"],
+      limit: 64,
+    },
   });
   expect(reply.isError, String(reply.content[0]?.type)).not.toBe(true);
-  let page = asView(reply.structuredContent);
+  const page = asView(reply.structuredContent);
   if (page.kind !== "graphql-contract")
     throw new Error("Expected a GraphQL page");
-  const evidenceId = page.parent_evidence_id;
-  expect(page.coverage.next_offset).toBeGreaterThan(0);
-  const observed: unknown[] = [];
-  for (;;) {
-    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(
-      1024 * 1024,
-    );
-    expect(page.coverage.total).toBe(names.length);
-    for (const row of page.items) {
-      expect(row).toMatchObject({
-        field_key: `Query.${String(names[observed.length])}`,
-      });
-      observed.push("name" in row ? row.name : undefined);
-    }
-    const offset = page.coverage.next_offset;
-    if (offset === null) break;
-    expect(offset).toBe(observed.length);
-    expect(page.items.length).toBeGreaterThan(0);
-    const next = await call("inspect_analysis_view", {
-      source: { kind: "retained-evidence", evidence_id: evidenceId },
-      view: { ...selection, offset },
-    });
-    expect(next.isError).not.toBe(true);
-    const nextPage = asView(next.structuredContent);
-    if (nextPage.kind !== "graphql-contract")
-      throw new Error("Expected a GraphQL page");
-    page = nextPage;
-  }
-  expect(observed).toEqual(names);
+  // The 4 MiB page allowance holds every row of this 1.5 MiB page, which
+  // still fits the default 10 MiB MCP response budget.
+  expect(Buffer.byteLength(JSON.stringify(page))).toBeGreaterThan(1024 * 1024);
+  expect(page.coverage).toMatchObject({
+    total: names.length,
+    next_offset: null,
+  });
+  expect(
+    page.items.map((row) => ("name" in row ? row.name : undefined)),
+  ).toEqual(names);
+  expect(
+    page.items.map((row) => ("field_key" in row ? row.field_key : undefined)),
+  ).toEqual(names.map((name) => `Query.${name}`));
 });
 
 cliTest(

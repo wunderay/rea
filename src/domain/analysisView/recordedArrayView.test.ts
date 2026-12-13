@@ -1,12 +1,19 @@
 import { UNKNOWN_EVIDENCE_SUBJECT } from "../../../tests/fixtures/evidenceSubject.js";
 import { unknownTarget } from "../targetIdentity.js";
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
 import { createEvidence } from "../evidence.js";
 import { MAX_JSON_DEPTH, type JsonValue } from "../jsonValue.js";
 import { projectAnalysisError } from "../analysisErrorProjection.js";
 import type { AnalysisViewParent } from "./analysisViewParent.js";
 import { projectAnalysisView } from "./analysisView.js";
 import { analysisViewRequestSchema } from "./analysisViewRequest.js";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const nested = (levels: number): JsonValue => {
   let value: JsonValue = "leaf";

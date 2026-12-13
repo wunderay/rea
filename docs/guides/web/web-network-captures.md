@@ -282,7 +282,7 @@ Filters intersect; an empty filter selects nothing. Field pages also accept
 `field_ids`, `frame_indices` and `schema_names`. Default field pages omit `text`,
 `schema_value` and enum alias inventories; select these columns when needed. Identity, source offset
 basis and body status survive column selection. A page may contain fewer rows
-than the requested limit to fit the 1 MiB analysis-view page budget; continue
+than the requested limit to fit the 4 MiB analysis-view page budget; continue
 from `coverage.next_offset` with the same selection until it is null. If one
 selected row cannot fit, select fewer fields or narrow the selection. Complete
 Evidence retains all decoded values, and ordinary capture previews expose
@@ -1315,7 +1315,7 @@ exact byte totals but omit contributions, ranges and final-size lists. For
 those lists select `contributions`, `ranges` or `final-sizes` with all three
 stream selectors. `loss-declarations` and `incomplete-records` need only
 `trace_index`. Offsets count rows in that retained facet; defaults are 0 and 64.
-A page can return fewer rows than `limit` to fit the 1 MiB analysis-view page
+A page can return fewer rows than `limit` to fit the 4 MiB analysis-view page
 budget; continue from `coverage.next_offset`. If one row cannot fit, that page
 is refused and the complete parent Evidence remains available. Missing or ambiguous selectors fail rather than choosing a connection.
 

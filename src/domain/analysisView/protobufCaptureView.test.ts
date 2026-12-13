@@ -1,4 +1,5 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import { changedEvidenceSubject } from "../../../tests/fixtures/evidenceSubject.js";
 import { createEvidence } from "../evidence.js";
 import {
@@ -9,6 +10,13 @@ import * as webNetworkCapture from "../webNetworkCapture.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "./analysisViewErrors.js";
 import { projectAnalysisView } from "./analysisView.js";
 import * as protobufCaptureView from "./protobufCaptureView.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const capture = async () => {
   const report = webNetworkCapture.webNetworkCaptureSchema.parse({

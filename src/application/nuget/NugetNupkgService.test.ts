@@ -20,7 +20,6 @@ const report: NugetNupkg = {
     version: "1.0.0",
     authors: "Alice",
     description: "Demo",
-    development_dependency: null,
   },
   license: { type: "expression", value: "MIT" },
   repository: {

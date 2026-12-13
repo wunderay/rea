@@ -28,7 +28,7 @@ import {
   type SummaryAnalysisView,
 } from "./analysisViewShape.js";
 import {
-  ANALYSIS_VIEW_PAGE_BUDGET_RECOVERY,
+  analysisViewPageBudgetRecovery,
   invalidAnalysisViewSubject,
   invalidAnalysisView,
 } from "./analysisViewErrors.js";
@@ -263,7 +263,7 @@ export const projectGpuCodeObjectsView = (
           "memory",
           "PTX page exceeds the 1 MiB response budget; lower limit",
           { maximum_page_bytes: 1024 * 1024 },
-          ANALYSIS_VIEW_PAGE_BUDGET_RECOVERY,
+          analysisViewPageBudgetRecovery(),
         ),
       );
     return ok({

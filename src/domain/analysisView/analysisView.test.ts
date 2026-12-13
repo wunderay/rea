@@ -3,7 +3,8 @@ import {
   completeWithinViewCoverage,
   pageViewCoverage,
 } from "./analysisViewCoverage.js";
-import { expect, it, vi } from "vitest";
+import { expect, it, vi, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import { completeSteps } from "../../../tests/support/completeSteps.js";
 
 import {
@@ -52,6 +53,13 @@ import {
 } from "../native/nativeOperations.js";
 import type { AnalysisViewParent } from "./analysisViewParent.js";
 import { analysisViewResultSchema } from "./analysisViewResult.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const layoutParent = (): AnalysisViewParent => {
   const evidence = analysisViewLayoutEvidence();

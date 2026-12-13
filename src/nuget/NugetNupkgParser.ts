@@ -275,6 +275,9 @@ const parseDependencies = (
     version: xmlTrimmedAttribute(element, "version"),
     include: xmlTrimmedAttribute(element, "include"),
     exclude: xmlTrimmedAttribute(element, "exclude"),
+    development_dependency: parseTrueFalseText(
+      xmlTrimmedAttribute(element, "developmentDependency"),
+    ),
   });
   const fromGroup = (
     element: Element,
@@ -348,10 +351,6 @@ const parseNuspecDocument = (
       version: xmlTrimmedDirectText(metadataElement("version")),
       authors: indexedMetadataText(metadata, "authors"),
       description: indexedMetadataText(metadata, "description"),
-      // NuGet reads this flag from package metadata, not from dependency rows.
-      development_dependency: parseTrueFalseText(
-        xmlTrimmedDirectText(metadataElement("developmentDependency")),
-      ),
     },
     license:
       licenseElement === undefined

@@ -1,11 +1,20 @@
 import { uint32LE } from "../native/BinaryInteger.fixture.js";
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "../domain/analysisView/analysisViewPageAllowance.js";
 import { projectAnalysisView } from "../domain/analysisView/analysisView.js";
 import { analysisViewRequestSchema } from "../domain/analysisView/analysisViewRequest.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "../domain/analysisView/analysisViewErrors.js";
 import { pythonPycLimitsSchema } from "../domain/python/pythonPyc.js";
 import { marshalCode, pythonPycWithCode } from "./PythonPyc.fixture.js";
 import { parsePythonPyc } from "./PythonPycParser.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
+
 it("continues filtered pythonPyc rows within the retained view byte budget", () => {
   const count = 40;
   const name = "long" + "x".repeat(32 * 1024);
@@ -40,12 +49,10 @@ it("continues filtered pythonPyc rows within the retained view byte budget", () 
         limitations: [],
       },
       analysisViewRequestSchema.parse({
-        ...{
-          kind: "python-pyc",
-          collection: "code_objects",
-          fields: ["name"],
-          names: [name],
-        },
+        kind: "python-pyc",
+        collection: "code_objects",
+        fields: ["name"],
+        names: [name],
         offset,
         limit: count,
       }),

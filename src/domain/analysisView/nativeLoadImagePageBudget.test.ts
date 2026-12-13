@@ -1,8 +1,16 @@
 import { nativeLoadImageViewRequestSchema } from "./nativeLoadImageView.js";
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import { nativeRawLoadImageFixture } from "../../../tests/fixtures/nativeLoadImage.js";
 import { projectAnalysisView } from "./analysisView.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "./analysisViewErrors.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 it("continues large relocation pages with their original evidence indices", () => {
   const report = nativeRawLoadImageFixture();

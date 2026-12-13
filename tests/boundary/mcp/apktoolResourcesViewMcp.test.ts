@@ -1,11 +1,18 @@
 import { availableFixtureProvider } from "../../fixtures/analysisExecution.js";
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
 import type { RequestAnalysisPort } from "../../../src/ports/AnalysisProvider.js";
 import { createAnalysisExecution } from "../../../src/ports/AnalysisProvider.js";
 import type { ApktoolRequest } from "../../../src/domain/apktool/apktoolResourceAnalysis.js";
 import { ok } from "../../../src/domain/result.js";
 import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { listedEvidenceCaller } from "../../support/mcp/listedEvidenceCaller.js";
+import { selectAnalysisViewPageBytesForTesting } from "../../../src/domain/analysisView/analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const identity = { id: "apktool", name: "Apktool", version: "3.0.3" };
 const client = {

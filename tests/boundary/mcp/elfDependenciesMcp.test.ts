@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect } from "vitest";
+import { expect, afterAll } from "vitest";
 import { contractNamed } from "../../../src/cli/contractCliDescription.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "../../../src/domain/analysisView/analysisViewErrors.js";
 import { BINARY_DIAGNOSTICS_TOOL_CONTRACTS } from "../../../src/contracts/native/binaryDiagnosticsToolContracts.js";
@@ -11,6 +11,13 @@ import {
   fileInspectionTest,
 } from "../../support/mcp/fileInspection.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
+import { selectAnalysisViewPageBytesForTesting } from "../../../src/domain/analysisView/analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const dependenciesContract = contractNamed(
   BINARY_DIAGNOSTICS_TOOL_CONTRACTS,

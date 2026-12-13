@@ -27,6 +27,13 @@ import {
   wasmArtifactExecution,
 } from "../../fixtures/wasm/artifact.js";
 import { waitFor } from "../../support/testWait.js";
+import { selectAnalysisViewPageBytesForTesting } from "../../../src/domain/analysisView/analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const schemaValidation = createMcpSchemaValidation();
 afterAll(() => schemaValidation.clear());

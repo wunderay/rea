@@ -1,7 +1,15 @@
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import { projectAnalysisView } from "./analysisView.js";
 import { analysisViewRequestSchema } from "./analysisViewRequest.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "./analysisViewErrors.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 it.each([false, true])(
   "continues filtered native export pages (oversized first row: %s)",
@@ -49,12 +57,10 @@ it.each([false, true])(
           limitations: [],
         },
         analysisViewRequestSchema.parse({
-          ...{
-            kind: "native-exports",
-            collection: "exports",
-            fields: ["name"],
-            name_prefixes: ["long"],
-          },
+          kind: "native-exports",
+          collection: "exports",
+          fields: ["name"],
+          name_prefixes: ["long"],
           offset,
           limit: count,
         }),

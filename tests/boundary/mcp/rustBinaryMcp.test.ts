@@ -1,4 +1,4 @@
-import { expect, onTestFinished } from "vitest";
+import { expect, onTestFinished, afterAll } from "vitest";
 import { analysisViewResultSchema } from "../../../src/domain/analysisView/analysisViewResult.js";
 import { createEvidence, parseEvidence } from "../../../src/domain/evidence.js";
 import { rustBinarySchema } from "../../../src/domain/rust/rustBinary.js";
@@ -19,6 +19,13 @@ import {
   expectInspectionHints,
   fileInspectionTest,
 } from "../../support/mcp/fileInspection.js";
+import { selectAnalysisViewPageBytesForTesting } from "../../../src/domain/analysisView/analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const parseRustReport = (content: unknown) => {
   const evidence = toolContract("inspect_rust_binary").outputSchema.parse(

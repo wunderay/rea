@@ -1,10 +1,18 @@
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import { z } from "zod";
 import { projectView } from "../../../tests/fixtures/projectAnalysisView.js";
 import type { AnalysisViewParent } from "./analysisViewParent.js";
 import { uefiExtractionSummarySchema } from "./uefiExtractionView.js";
 import { uefiFirmwareSummarySchema } from "./uefiFirmwareView.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "./analysisViewErrors.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 it("shares count references between UEFI summary scalars and named rows", () => {
   for (const { schema, fields } of [

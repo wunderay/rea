@@ -114,7 +114,7 @@ export const ungroupedNuspec = `<?xml version="1.0" encoding="utf-8"?>
     <authors>Casey</authors>
     <description>Ungrouped dependencies.</description>
     <dependencies>
-      <dependency id="Foo" version="1.0.0" include="Compile" />
+      <dependency id="Foo" version="1.0.0" include="Compile" developmentDependency="true" />
     </dependencies>
   </metadata>
 </package>

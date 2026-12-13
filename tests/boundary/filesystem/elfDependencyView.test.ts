@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
 import { parseElfDependenciesFromHandle } from "../../../src/native/elf/ElfDependencyParser.js";
 import { elfFixtureByteSource } from "../../../src/native/elf/ElfByteSource.fixture.js";
 import { elfDependencyFixture } from "../../../src/native/elf/ElfDependencies.fixture.js";
@@ -7,6 +7,13 @@ import { ANALYSIS_EVIDENCE_PREDICATE } from "../../../src/domain/evidence.js";
 import { projectAnalysisView } from "../../../src/domain/analysisView/analysisView.js";
 import type { AnalysisViewParent } from "../../../src/domain/analysisView/analysisViewParent.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "../../../src/domain/analysisView/analysisViewErrors.js";
+import { selectAnalysisViewPageBytesForTesting } from "../../../src/domain/analysisView/analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 it("keeps an oversized retained dependency accessible and continues filtered source indices", async () => {
   const bytes = elfDependencyFixture({

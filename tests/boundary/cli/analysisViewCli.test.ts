@@ -1026,7 +1026,7 @@ cliTest(
 );
 
 cliTest(
-  "continues byte-bounded native inventory pages in JSON and renders the same first page in Markdown",
+  "returns native inventory pages over the former 1 MiB bound whole in JSON and Markdown",
   async ({ cli }) => {
     const root = await createTestTempDirectory(
       "rea-native-inventory-markdown-",
@@ -1103,7 +1103,8 @@ cliTest(
       );
       if (offset === 0) {
         firstPageRows = rows.length;
-        expect(firstPageRows).toBeLessThan(rowCount);
+        // The 4 MiB page allowance returns all 20,000 rows in one page.
+        expect(firstPageRows).toBe(rowCount);
       }
       offset += rows.length;
       expect(coverage.next_offset).toBe(offset < rowCount ? offset : null);
@@ -1129,9 +1130,6 @@ cliTest(
     expect(markdown.stdout).toContain("| source_index");
     expect(markdown.stdout).toMatch(
       new RegExp(`\\bitem${String(firstPageRows - 1)}\\b`, "u"),
-    );
-    expect(markdown.stdout).not.toMatch(
-      new RegExp(`\\bitem${String(firstPageRows)}\\b`, "u"),
     );
   },
 );

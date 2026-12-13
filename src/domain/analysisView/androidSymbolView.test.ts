@@ -1,5 +1,5 @@
 import { UNKNOWN_EVIDENCE_SUBJECT } from "../../../tests/fixtures/evidenceSubject.js";
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
 import { z } from "zod";
 import { androidComponentsViewRequestSchema } from "../android/androidPackageQuery.js";
 import { createEvidence } from "../evidence.js";
@@ -12,6 +12,13 @@ import {
 } from "./summarySchemas/androidSummarySchemas.js";
 import type { AdmittedView } from "./analysisViewShape.js";
 import { projectAndroidSymbolSummary as projectAdmittedAndroidSymbolSummary } from "./androidSymbolView.js";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const projectAndroidSymbolSummary = (
   parent: Parameters<typeof projectAdmittedAndroidSymbolSummary>[0],

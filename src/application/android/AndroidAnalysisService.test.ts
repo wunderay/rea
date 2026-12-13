@@ -11,7 +11,6 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createTestTempDirectory } from "../../../tests/fixtures/temporaryDirectory.js";
 import { createAnalysisExecution } from "../../ports/AnalysisProvider.js";
-import { ANDROID_CLASS_SEARCH_PAGE } from "../../domain/android/androidAnalysis.js";
 
 it("retains the selected subject in bounded search Evidence", () => {
   const provider = { id: "fixture", name: "Fixture", version: "1" };
@@ -158,7 +157,7 @@ it("retains selector correction issues before target acquisition", async () => {
   expect(execute).not.toHaveBeenCalled();
 });
 
-it("pages an omitted class-search limit without recording it as a caller choice", async () => {
+it("leaves an omitted class-search limit unbounded", async () => {
   const root = await createTestTempDirectory("rea-android-search-default-");
   const path = join(root, "selected.apk");
   await writeFile(
@@ -179,8 +178,6 @@ it("pages an omitted class-search limit without recording it as a caller choice"
     query: "",
   });
   if (!result.ok) throw result.error;
-  expect(execute.mock.calls[0]?.[1]).toMatchObject({
-    input: { limit: ANDROID_CLASS_SEARCH_PAGE },
-  });
+  expect(execute.mock.calls[0]?.[1]).not.toHaveProperty("input.limit");
   expect(result.value.parameters).toEqual({ path, query: "" });
 });

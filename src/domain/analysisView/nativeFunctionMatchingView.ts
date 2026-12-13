@@ -20,7 +20,7 @@ import {
   ANALYSIS_VIEW_REFUSAL_PARENT_NOTE,
   invalidAnalysisView,
 } from "./analysisViewErrors.js";
-import { VIEW_PROJECTION_BYTES } from "./analysisViewPageBudget.js";
+import { viewProjectionBytes } from "./analysisViewPageBudget.js";
 import {
   boundedViewLimitations,
   pageViewCoverage,
@@ -349,7 +349,7 @@ export const projectNativeFunctionMatchingView = (
           Number.MAX_SAFE_INTEGER,
         ),
       } as JsonValue,
-      VIEW_PROJECTION_BYTES,
+      viewProjectionBytes(),
     );
     const tooLarge = (source?: { evidence_id: string; next_offset: number }) =>
       err(
@@ -377,7 +377,7 @@ export const projectNativeFunctionMatchingView = (
           }),
         ),
       );
-    if (bytes > VIEW_PROJECTION_BYTES) return tooLarge();
+    if (bytes > viewProjectionBytes()) return tooLarge();
     let total = 0,
       byteLimited = false;
     for (const row of entry.report.byte_sources) {
@@ -391,9 +391,9 @@ export const projectNativeFunctionMatchingView = (
         const size =
           jsonValueByteLength(
             item,
-            Math.max(0, VIEW_PROJECTION_BYTES - bytes),
+            Math.max(0, viewProjectionBytes() - bytes),
           ) + 1;
-        if (bytes + size > VIEW_PROJECTION_BYTES) {
+        if (bytes + size > viewProjectionBytes()) {
           if (items.length === 0)
             return tooLarge({
               evidence_id: row.evidence_id,

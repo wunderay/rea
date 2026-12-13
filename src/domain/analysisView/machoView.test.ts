@@ -1,6 +1,7 @@
 import { ANALYSIS_VIEW_PAGE_BYTES } from "./analysisViewErrors.js";
 import { UNKNOWN_EVIDENCE_SUBJECT } from "../../../tests/fixtures/evidenceSubject.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import { inspectMachoSchema } from "../native/nativeInspection.js";
 
 import { projectAnalysisView } from "./analysisView.js";
@@ -8,6 +9,13 @@ import type { AnalysisViewParent } from "./analysisViewParent.js";
 import type { AnalysisViewRequest } from "./analysisViewRequest.js";
 import { evidenceSubject } from "../evidence.js";
 import { analysisViewResultSchema } from "./analysisViewResult.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 type MachoPage = Extract<AnalysisViewRequest, { kind: "macho" }>;
 

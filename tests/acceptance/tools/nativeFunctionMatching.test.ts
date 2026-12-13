@@ -866,7 +866,7 @@ cliTest.for([{ profile: "compact" }] as const)(
 );
 
 cliTest(
-  "bounds byte-source pages and recovers an oversized source",
+  "returns byte-source pages over the former 1 MiB bound whole",
   async () => {
     const left = nativeMatchingInventory("1", [
       { address: "0x10", value: "left" },
@@ -914,50 +914,28 @@ cliTest(
     expect(result.isError, JSON.stringify(result)).not.toBe(true);
     const parent = parseEvidence(result.structuredContent)
       .normalized_result as { parent_evidence_id: string };
-    const oversized = await call("inspect_analysis_view", {
+    // The 4 MiB page allowance returns the 1.1 MB source and every other
+    // source in one page.
+    const reply = await call("inspect_analysis_view", {
       source: reference(parent.parent_evidence_id),
-      view: { kind: "function-matches", collection: "byte-sources" },
-    });
-    expect(parseMcpToolError(oversized).error).toMatchObject({
-      code: "resource_constraint",
-      details: {
-        resource: "transport",
-        reported_limits: {
-          source_evidence_id: reads[0]!.evidence_id,
-          next_offset: 1,
-        },
+      view: {
+        kind: "function-matches",
+        collection: "byte-sources",
+        limit: 1000,
       },
     });
-    let offset = 1;
-    const ids: string[] = [reads[0]!.evidence_id];
-    let limited = false;
-    while (true) {
-      const reply = await call("inspect_analysis_view", {
-        source: reference(parent.parent_evidence_id),
-        view: {
-          kind: "function-matches",
-          collection: "byte-sources",
-          offset,
-          limit: 1000,
-        },
-      });
-      expect(reply.isError, JSON.stringify(reply)).not.toBe(true);
-      const page = parseEvidence(reply.structuredContent).normalized_result as {
-        byte_limited: boolean;
-        items: { evidence_id: string; limitations: string[] }[];
-        coverage: { total: number; next_offset: number | null };
-      };
-      limited ||= page.byte_limited;
-      if (offset === 1)
-        expect(page.items[0]?.limitations).toEqual(reads[1]!.limitations);
-      ids.push(...page.items.map((item) => item.evidence_id));
-      expect(page.coverage.total).toBe(256);
-      if (page.coverage.next_offset === null) break;
-      expect(page.coverage.next_offset).toBe(ids.length);
-      offset = page.coverage.next_offset;
-    }
-    expect(limited).toBe(true);
-    expect(ids).toEqual(reads.map((record) => record.evidence_id));
+    expect(reply.isError, JSON.stringify(reply)).not.toBe(true);
+    const page = parseEvidence(reply.structuredContent).normalized_result as {
+      byte_limited: boolean;
+      items: { evidence_id: string; limitations: string[] }[];
+      coverage: { total: number; next_offset: number | null };
+    };
+    expect(page.byte_limited).toBe(false);
+    expect(page.coverage).toMatchObject({ total: 256, next_offset: null });
+    expect(page.items[0]?.limitations).toEqual(reads[0]!.limitations);
+    expect(page.items.map((item) => item.evidence_id)).toEqual(
+      reads.map((record) => record.evidence_id),
+    );
     const original = await call("get_evidence_bundle", {
       detail: "records",
       filters: { evidence_id: reads[0]!.evidence_id },
@@ -970,7 +948,7 @@ cliTest(
 );
 
 cliTest(
-  "oversized inline matching Evidence points back to the caller's original record",
+  "inline matching Evidence over the former 1 MiB bound pages whole",
   async () => {
     const left = nativeMatchingInventory("1", [
       { address: "0x10", value: "left" },
@@ -1010,16 +988,18 @@ cliTest(
       source: { kind: "inline", evidence: matchingEvidence },
       view: { kind: "function-matches", collection: "byte-sources" },
     });
-    const error = parseMcpToolError(page).error;
-    expect(error).toMatchObject({
-      code: "resource_constraint",
-      details: {
-        reported_limits: {
-          source_evidence_id: read.evidence_id,
-          next_offset: 1,
-        },
-      },
-    });
+    expect(page.isError, JSON.stringify(page).slice(0, 2000)).not.toBe(true);
+    const sources = parseEvidence(page.structuredContent).normalized_result as {
+      items: { evidence_id: string; limitations: string[] }[];
+      coverage: { next_offset: number | null };
+    };
+    expect(sources.coverage.next_offset).toBeNull();
+    expect(sources.items).toEqual([
+      expect.objectContaining({
+        evidence_id: read.evidence_id,
+        limitations: read.limitations,
+      }),
+    ]);
     const report = nativeFunctionMatchingSchema.parse(
       matchingEvidence.normalized_result,
     );

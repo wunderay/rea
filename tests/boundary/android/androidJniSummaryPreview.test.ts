@@ -152,7 +152,7 @@ it("previews a large JNI report within the default agent result budget", async (
   expect(summary.declarations).toHaveLength(16);
 });
 
-it("previews no binding whose shared candidate would carry every declaration", async () => {
+it("previews bindings with a shared candidate that carries every declaration", async () => {
   const parent = createEvidence(
     { path: "/artifacts/app.apk", sha256: "a".repeat(64), format: "apk" },
     { id: "jadx", name: "JADX", version: "0.8.0" },
@@ -167,15 +167,19 @@ it("previews no binding whose shared candidate would carry every declaration", a
     view: { kind: "summary" },
   });
   if (!viewed.ok) throw viewed.error;
-  // The first binding's closure alone exceeds the relation allowance; the
-  // counts still describe all 600 and pages read them.
-  expect(JSON.stringify(viewed.value).length).toBeLessThan(32 * 1024);
+  // Previews are bounded by count, not bytes: the first bindings arrive with
+  // the shared candidate even though its closure names all 600 declarations.
   expect(viewed.value.normalized_result).toMatchObject({
-    coverage: { examined: 0, total: 600, next_offset: 0 },
+    coverage: { examined: 16, total: 600, next_offset: 16 },
     summary: {
       counts: { bindings: 600, candidates: 1, ambiguous: 600 },
-      bindings: [],
-      candidates: [],
     },
   });
+  const summary = (
+    viewed.value.normalized_result as unknown as {
+      readonly summary: Record<string, readonly unknown[]>;
+    }
+  ).summary;
+  expect(summary.bindings).toHaveLength(16);
+  expect(summary.candidates).toHaveLength(1);
 });

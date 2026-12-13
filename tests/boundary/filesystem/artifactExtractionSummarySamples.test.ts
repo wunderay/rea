@@ -49,23 +49,23 @@ const parent = createEvidence(
   {
     operation: "extract_artifact",
     parameters: { output_root: "/output" },
-    result: extraction(16),
+    result: extraction(20),
   },
 );
 
-it("bounds each summary sample by bytes and pages the rest", async () => {
-  const residualPaths = extraction(16).cleanup.residual_paths;
+it("samples summaries by count regardless of row size and pages the rest", async () => {
+  const residualPaths = extraction(20).cleanup.residual_paths;
   const summary = await inspectAnalysisView({
     source: { kind: "inline", evidence: parent },
     view: { kind: "summary" },
   });
   if (!summary.ok) throw summary.error;
-  // Each path is about 1 KB, so four fit the 4096-byte sample.
+  // Each path is about 1 KB; the sample keeps the first 16 regardless.
   expect(summary.value.normalized_result).toMatchObject({
     summary: {
       cleanup: {
         verified: false,
-        residual_paths: { items: residualPaths.slice(0, 4), omitted: 12 },
+        residual_paths: { items: residualPaths.slice(0, 16), omitted: 4 },
       },
     },
   });
@@ -80,6 +80,6 @@ it("bounds each summary sample by bytes and pages the rest", async () => {
   if (!paged.ok) throw paged.error;
   expect(paged.value.normalized_result).toMatchObject({
     items: residualPaths,
-    coverage: { total: 16, exhausted: true },
+    coverage: { total: 20, exhausted: true },
   });
 });

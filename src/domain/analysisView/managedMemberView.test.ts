@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import type { z } from "zod";
 import { MANAGED_RECONSTRUCTION_IMPORT_EXAMPLE } from "../../contracts/managed/managedWorkflowExamples.js";
 import { freezeOwnedJsonTreeSnapshot } from "../immutableJson.js";
@@ -10,6 +11,13 @@ import {
 } from "./managedMemberViewSchemas.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "./analysisViewErrors.js";
 import { projectManagedMemberView } from "./managedMemberView.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const parent = (normalizedResult: unknown): AnalysisViewParent => ({
   predicateType: "rea.analysis",

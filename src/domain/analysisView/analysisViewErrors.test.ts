@@ -6,7 +6,7 @@ import { digestCanonicalValue } from "../canonicalDigest.js";
 import { UNKNOWN_EVIDENCE_SUBJECT } from "../../../tests/fixtures/evidenceSubject.js";
 import {
   ANALYSIS_VIEW_PAGE_BYTES,
-  ANALYSIS_VIEW_PAGE_BUDGET_RECOVERY,
+  analysisViewPageBudgetRecovery,
   ANALYSIS_VIEW_REFUSAL_PARENT_NOTE,
   analysisViewPageTooLarge,
 } from "./analysisViewErrors.js";
@@ -48,7 +48,7 @@ describe("analysis-view page refusal recovery", () => {
       "transport",
       "GPU view exceeded limit.",
       { limit_bytes: ANALYSIS_VIEW_PAGE_BYTES },
-      ANALYSIS_VIEW_PAGE_BUDGET_RECOVERY,
+      analysisViewPageBudgetRecovery(),
     );
     const projectedShared = projectAnalysisError(sharedRecoveryError);
     expect(projectedShared.remediation.action).toContain(

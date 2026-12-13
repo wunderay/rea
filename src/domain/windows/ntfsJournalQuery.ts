@@ -65,9 +65,9 @@ export const ntfsJournalInputSchema = z.strictObject({
     .int()
     .min(0)
     .max(MFT_INLINE_HEADER_LIMIT)
-    .default(0)
+    .default(MFT_INLINE_HEADER_LIMIT)
     .describe(
-      "MFT record details to include (0–32). Default 0 returns inventory counts. Detail pages share a 32-additional-record budget for extension metadata, with up to 32 attribute-list reference results per base record and explicit partial coverage.",
+      "MFT record details to include (0–32). Default 32 returns a full detail page; 0 returns inventory counts only. Detail pages share a 32-additional-record budget for extension metadata, with up to 32 attribute-list reference results per base record and explicit partial coverage.",
     ),
   mft_record_start: offset
     .default(0)

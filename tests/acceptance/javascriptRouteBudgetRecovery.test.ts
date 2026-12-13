@@ -6,14 +6,16 @@ import { createTestTempDirectory } from "../fixtures/temporaryDirectory.js";
 import { cliTest } from "../support/cli/cliFixture.js";
 
 cliTest(
-  "recovers an oversized retained route page by selecting fields",
+  "returns a retained route page over the former 1 MiB bound whole",
   async ({ cli }) => {
     const root = await createTestTempDirectory("rea-route-budget-recovery-");
     const source = join(root, "app.js");
     const bundle = join(root, "parent.json");
     const route = `/api/${"a".repeat(1_100_000)}`;
     await writeFile(source, `router.push(${JSON.stringify(route)});\n`);
-    const unpublished = await cli.run({
+    // The 4 MiB page allowance holds the 1.1 MB route, so the selected page
+    // is delivered and its Evidence is published.
+    const paged = await cli.run({
       arguments: [
         "analyze-javascript-application",
         root,
@@ -30,37 +32,9 @@ cliTest(
         "--json",
       ],
     });
-    expect(unpublished.exitCode, unpublished.stderr).toBe(1);
-    expect(unpublished.json).toMatchObject({
-      code: "resource_constraint",
-      details: {
-        partial_observation: {
-          evidence_id: expect.stringMatching(/^ev_/),
-          normalized_result: expect.any(Object),
-        },
-      },
-    });
-    const unpublishedError = unpublished.json as {
-      remediation: { action: string };
-      details: { partial_observation: unknown };
-    };
-    expect(unpublishedError.remediation.action).toContain(
-      "details.partial_observation",
-    );
-    expect(
-      JSON.stringify(unpublishedError.details.partial_observation),
-    ).toContain(route);
-    await expect(readFile(bundle)).rejects.toMatchObject({ code: "ENOENT" });
-    const analyzed = await cli.run({
-      arguments: [
-        "analyze-javascript-application",
-        root,
-        "--evidence_output",
-        bundle,
-        "--json",
-      ],
-    });
-    expect(analyzed.exitCode, analyzed.stderr).toBe(0);
+    expect(paged.exitCode, paged.stderr).toBe(0);
+    expect(JSON.stringify(paged.json)).toContain(route);
+    expect(await readFile(bundle, "utf8")).toContain(route);
     const request = (fields?: readonly string[]) =>
       JSON.stringify({
         source: { kind: "evidence-file", path: bundle },
@@ -74,15 +48,8 @@ cliTest(
     const wide = await cli.run({
       arguments: ["inspect-analysis-view", request(), "--json"],
     });
-    expect(wide.exitCode).toBe(1);
-    expect(wide.json).toMatchObject({
-      code: "resource_constraint",
-      retryable: false,
-      details: { reported_limits: { limit_bytes: 1024 * 1024 } },
-    });
-    const wideError = wide.json as { remediation: { action: string } };
-    expect(wideError.remediation.action).toContain("select fewer fields");
-    expect(wideError.remediation.action).toContain("no runtime override");
+    expect(wide.exitCode, wide.stderr).toBe(0);
+    expect(JSON.stringify(wide.json)).toContain(route);
     const narrow = await cli.run({
       arguments: [
         "inspect-analysis-view",
@@ -106,6 +73,5 @@ cliTest(
         items: [expect.not.objectContaining({ path: expect.anything() })],
       },
     });
-    expect(await readFile(bundle, "utf8")).toContain(route);
   },
 );

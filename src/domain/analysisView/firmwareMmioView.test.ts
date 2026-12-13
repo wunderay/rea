@@ -1,10 +1,18 @@
 import { ANALYSIS_VIEW_PAGE_BYTES } from "./analysisViewErrors.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import { AnalysisInputError } from "../analysisErrorCore.js";
 import { parseFirmwareMmioSynthesis } from "../firmware/firmwareMmioSynthesisParser.js";
 import { parseSvdPeripheralMap } from "../firmware/firmwareSvdPeripherals.js";
 import { projectAnalysisView } from "./analysisView.js";
 import { analysisViewRequestSchema } from "./analysisViewRequest.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 /** RISC-V `lui a5, page` + `lw a4, 4(a5)` for each page, repeated per count. */
 const riscvPageLoads = (pages: readonly (readonly [number, number])[]) => {

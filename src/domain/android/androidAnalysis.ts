@@ -36,12 +36,6 @@ const mappingPath = {
     ),
 };
 
-/**
- * Default page of class-name matches: an empty query lists every class, and
- * a large APK has tens of thousands.
- */
-export const ANDROID_CLASS_SEARCH_PAGE = 256;
-
 /** Caller intent for static Android inspection, independent of its engine. */
 export const androidInputSchemas = {
   inspect_android_package: z.strictObject(target),
@@ -54,9 +48,9 @@ export const androidInputSchemas = {
     limit: z
       .int()
       .positive()
-      .default(ANDROID_CLASS_SEARCH_PAGE)
+      .optional()
       .describe(
-        `Maximum number of matching class names to return (default ${String(ANDROID_CLASS_SEARCH_PAGE)}); next_offset starts the next page`,
+        "Maximum number of matching class names to return; omit to return all matches. next_offset starts the next page",
       ),
     offset: z
       .int()

@@ -287,9 +287,10 @@ const searchClasses = async (
   engine: Engine,
 ): Promise<JsonValue> => {
   const matchOffset = request.input.offset ?? 0;
-  const matchLimit = request.input.limit;
-  // One match past the page proves whether another page follows.
-  const stopAfter = matchOffset + matchLimit;
+  // Without a limit every match is returned. One match past a selected page
+  // proves whether another page follows.
+  const stopAfter =
+    matchOffset + (request.input.limit ?? Number.POSITIVE_INFINITY);
   const matches: string[] = [];
   const maximumPageSize = 4096;
   let offset = 0;

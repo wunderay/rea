@@ -401,7 +401,7 @@ it("pages filtered matches independently of the examined inventory and preserves
   });
 });
 
-it("stops after the default page and names the next match offset", async () => {
+it("returns every match when the limit is omitted", async () => {
   const names = Array.from({ length: 1000 }, (_, i) => `fixture.Target${i}`);
   const calls: Record<string, unknown>[] = [];
   const tools: JadxToolPort = {
@@ -445,12 +445,12 @@ it("stops after the default page and names the next match offset", async () => {
       },
     );
   const first = await search();
-  // One row past the page proves another page follows.
-  expect(calls).toEqual([{ query: "", offset: 0, limit: 257 }]);
+  // Without a limit the search reads the whole inventory.
+  expect(calls).toEqual([{ query: "", offset: 0, limit: 4096 }]);
   expect(first).toMatchObject({
-    matches: names.slice(0, 256),
-    next_offset: 256,
-    coverage: "partial",
+    matches: names,
+    next_offset: null,
+    coverage: "complete",
   });
   calls.length = 0;
   const last = await search(768);

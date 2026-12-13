@@ -267,7 +267,7 @@ selected payloads. `bytes_read` includes hashing and later descriptor reads.
 | CUDA ELF cumulative metadata section reads                                                    | 128 MiB | `max_object_bytes` (1..128 MiB)      |
 | CUDA ELF temporary index facts (serialized-size accounting)                                   | 16 MiB  | `max_report_bytes` (1..16 MiB)       |
 | Container / AMDGPU MessagePack nesting depth                                                  | 8 / 32  | Fixed (`representation` allowance)   |
-| Retained view page                                                                            | 1 MiB   | Page target with single-row fallback |
+| Retained view page                                                                            | 4 MiB   | Page target with single-row fallback |
 
 A retained GPU view returns an oversized row on its own and gives the next
 offset when more rows match. MCP's separate response limit still applies. If a

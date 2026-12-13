@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "../../../../src/domain/analysisView/analysisViewErrors.js";
 import { projectAnalysisView } from "../../../../src/domain/analysisView/analysisView.js";
 import {
@@ -6,6 +6,13 @@ import {
   managedPeFixtureTarget,
 } from "../../../../src/dotnet/ManagedPe.fixture.js";
 import { inspectManagedArtifactBytes } from "../../../../src/dotnet/ManagedArtifactInspector.js";
+import { selectAnalysisViewPageBytesForTesting } from "../../../../src/domain/analysisView/analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 it("continues retained managed assembly references with long names", () => {
   const expected = Array.from(

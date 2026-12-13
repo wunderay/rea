@@ -5,7 +5,8 @@ import {
   artifactGraphDigest,
   artifactManifestId,
 } from "../artifactIdentity.js";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import { ARTIFACT_COMPARISON_EXAMPLE } from "../../contracts/artifactComparisonExample.js";
 import {
   artifactInventoryResultSchema,
@@ -20,6 +21,13 @@ import type { AnalysisViewParent } from "./analysisViewParent.js";
 import { changedEvidenceSubject } from "../../../tests/fixtures/evidenceSubject.js";
 import { sealAnalysisView } from "./analysisView.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "./analysisViewErrors.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const carrier = ARTIFACT_COMPARISON_EXAMPLE.left;
 const fixtureManifest = (inventory: ArtifactInventoryResult) => {

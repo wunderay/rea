@@ -545,7 +545,7 @@ it("reports only the invalid field when format is omitted through MCP", async ()
   ]);
 });
 
-it("pages an oversized retained OpenAPI row without losing its identity", async () => {
+it("returns an oversized retained OpenAPI row whole beside its neighbours", async () => {
   const root = await createTestTempDirectory("rea-openapi-large-row-");
   const path = join(root, "openapi.json");
   const oversizedId = "é".repeat(600_000);
@@ -578,36 +578,27 @@ it("pages an oversized retained OpenAPI row without losing its identity", async 
   if (parent === undefined) throw new Error("Missing retained parent");
   const report = apiContractSchema.parse(parent.normalized_result);
   await rm(path);
-  for (const offset of [0, 1, 2] as const) {
-    const page = await inspectRetainedView(call, retained(parent), {
-      kind: "api-contract",
-      collection: "operations",
-      methods: ["GET"],
-      fields: ["declared_id"],
-      offset,
-      limit: 3,
-    });
-    if (page.kind !== "api-contract")
-      throw new Error("Expected an OpenAPI page");
-    const wanted = report.operations[offset];
-    if (wanted === undefined) throw new Error("Missing operation");
-    expect(page.items).toEqual([
-      {
-        operation_id: wanted.operation_id,
-        operation_key: wanted.operation_key,
-        source_pointer: wanted.source_pointer,
-        state: wanted.state,
-        reason: wanted.reason,
-        declared_id: wanted.declared_id,
-      },
-    ]);
-    expect(page.coverage).toMatchObject({
-      total: 3,
-      next_offset: offset === 2 ? null : offset + 1,
-    });
-    expect(page.source_coverage).toEqual(report.source_coverage);
-    const bytes = Buffer.byteLength(JSON.stringify(page));
-    if (offset === 1) expect(bytes).toBeGreaterThan(1024 * 1024);
-    else expect(bytes).toBeLessThanOrEqual(1024 * 1024);
-  }
+  // The 4 MiB page allowance returns the over-1-MiB row with its neighbours.
+  const page = await inspectRetainedView(call, retained(parent), {
+    kind: "api-contract",
+    collection: "operations",
+    methods: ["GET"],
+    fields: ["declared_id"],
+    offset: 0,
+    limit: 3,
+  });
+  if (page.kind !== "api-contract") throw new Error("Expected an OpenAPI page");
+  expect(page.items).toEqual(
+    report.operations.map((wanted) => ({
+      operation_id: wanted.operation_id,
+      operation_key: wanted.operation_key,
+      source_pointer: wanted.source_pointer,
+      state: wanted.state,
+      reason: wanted.reason,
+      declared_id: wanted.declared_id,
+    })),
+  );
+  expect(page.coverage).toMatchObject({ total: 3, next_offset: null });
+  expect(page.source_coverage).toEqual(report.source_coverage);
+  expect(Buffer.byteLength(JSON.stringify(page))).toBeGreaterThan(1024 * 1024);
 });

@@ -3,7 +3,7 @@ import {
   androidPackageComponent as component,
   androidPackageReport as report,
 } from "../../../tests/fixtures/androidPackageReport.js";
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
 import { createEvidence } from "../evidence.js";
 import { projectAnalysisError } from "../analysisErrorProjection.js";
 import { projectAnalysisView } from "./analysisView.js";
@@ -13,6 +13,13 @@ import {
   androidComponentsViewResultSchema,
 } from "./summarySchemas/androidSummarySchemas.js";
 import { analysisViewRequestSchema } from "./analysisViewRequest.js";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const parent = (value = report()): AnalysisViewParent => {
   const evidence = createEvidence(

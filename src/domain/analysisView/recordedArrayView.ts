@@ -125,7 +125,7 @@ export const projectRecordedArrayView = (
       new AnalysisResourceConstraintError(
         "inspect_analysis_view",
         "memory",
-        "Recorded array view exceeds the 1 MiB page allowance.",
+        "Recorded array view exceeds the analysis-view page allowance.",
         { maximum_page_bytes: PAGE_BYTES },
         fixedAllowanceOptions(ANALYSIS_VIEW_PAGE_ALLOWANCE, "bytes", {
           limit: PAGE_BYTES,

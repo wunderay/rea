@@ -86,8 +86,7 @@ const tableStructureFailure = (
       : elfSectionHeaderWidth(header.elfClass);
   const label = `${kind} header table`;
   if (table.width < minimumWidth) return `invalid ELF ${label} entry width`;
-  // e_ehsize can extend past the class minimum. Bytes below it are the header.
-  if (table.offset < BigInt(header.headerSize))
+  if (table.offset < BigInt(wide ? 64 : 52))
     return `ELF ${label} overlaps the fixed header`;
   return undefined;
 };

@@ -206,13 +206,13 @@ test("delivers bounded search_android_classes Evidence while retaining the compl
     coverage: "complete",
   });
   expect(JSON.stringify(empty.raw_result)).not.toContain("fixture.Class");
+  // Without a limit the provider examines the whole inventory.
   expect(listClassCalls(empty.raw_result).map(responsePage)).toMatchObject([
     {
       offset: 0,
       next_offset: INVENTORY_CLASS_COUNT,
       total_classes: INVENTORY_CLASS_COUNT,
-      // The default 256-match page and one more match to prove a next page.
-      limit: 257,
+      limit: 4096,
       items_omitted: 0,
       fixture_metadata: {
         page_offset: 0,

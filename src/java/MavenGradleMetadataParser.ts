@@ -148,17 +148,9 @@ const mavenModelVersion = (root: Element): string | null => {
 const gradleText = (value: unknown): string | null =>
   typeof value === "string" && value.trim() !== "" ? value : null;
 
-const gradleStringField = (value: unknown, field: string): string | null => {
-  if (value === undefined || typeof value === "string")
-    return gradleText(value);
-  throw malformedMetadata(
-    `Gradle module metadata ${field} is present but is not a string.`,
-  );
-};
-
 const gradleModule = (record: Record<string, unknown> | null) => ({
-  group_id: gradleStringField(record?.group, "group"),
-  artifact_id: gradleStringField(record?.module, "module"),
+  group_id: gradleText(record?.group),
+  artifact_id: gradleText(record?.module),
 });
 
 const emptyGradleVersion = {
@@ -208,6 +200,14 @@ const gradleVersionOf = (
     throw malformedMetadata(
       "Gradle module metadata version is present but is neither a string nor a JSON object.",
     );
+  const versionText = (field: "requires" | "prefers" | "strictly") => {
+    const entry = value[field];
+    if (entry === undefined || typeof entry === "string")
+      return gradleText(entry);
+    throw malformedMetadata(
+      `Gradle module metadata version.${field} is present but is not a string.`,
+    );
+  };
   const rejects = gradleArray(value.rejects, "version.rejects").map(
     (entry, index) => {
       const text = gradleText(entry);
@@ -218,9 +218,9 @@ const gradleVersionOf = (
     },
   );
   return {
-    requires: gradleStringField(value.requires, "version.requires"),
-    prefers: gradleStringField(value.prefers, "version.prefers"),
-    strictly: gradleStringField(value.strictly, "version.strictly"),
+    requires: versionText("requires"),
+    prefers: versionText("prefers"),
+    strictly: versionText("strictly"),
     rejects,
   };
 };
@@ -519,7 +519,7 @@ const parseGradle = (source: string, limits: MavenGradleReportLimits) => {
   );
   const coordinates = {
     ...gradleModule(component),
-    version: gradleStringField(component?.version, "component.version"),
+    version: gradleText(component?.version),
     packaging: null,
   };
   unresolved.coordinates(coordinates, "project", null, false);
@@ -618,10 +618,7 @@ const parseGradle = (source: string, limits: MavenGradleReportLimits) => {
           ? null
           : {
               ...gradleModule(available),
-              version: gradleStringField(
-                available.version,
-                "available-at.version",
-              ),
+              version: gradleText(available.version),
               ...redactRecordedTransportUrl(gradleText(available.url)),
             },
       dependency_count: variantDependencies.length,

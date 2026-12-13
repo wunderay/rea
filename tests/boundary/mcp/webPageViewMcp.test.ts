@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, afterAll } from "vitest";
 import { receivedEvidence } from "../../fixtures/mcpClientProjection.js";
 import { CdpBrowserProvider } from "../../../src/browser/CdpBrowserProvider.js";
 import { parseEvidence } from "../../../src/domain/evidence.js";
@@ -10,6 +10,13 @@ import { ANALYSIS_VIEW_PAGE_BYTES } from "../../../src/domain/analysisView/analy
 import { webPageInspectionSchema } from "../../../src/domain/browserObservationSchemas.js";
 import { projectView } from "../../fixtures/projectAnalysisView.js";
 import { consoleEvents } from "../../fixtures/fakeCdpBrowserEvents.js";
+import { selectAnalysisViewPageBytesForTesting } from "../../../src/domain/analysisView/analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const consoleMessage = (index: number, textBytes: number) =>
   `fixture-log-${index}:${"a".repeat(textBytes)}`;

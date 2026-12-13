@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
 import { createEvidence } from "../evidence.js";
 import { freezeOwnedJsonTreeSnapshot } from "../immutableJson.js";
 import { gpuCodeObjectsSchema } from "../gpu/gpuCodeObjects.js";
@@ -8,6 +9,13 @@ import {
   gpuCodeObjectsViewRequestSchema,
   projectGpuCodeObjectsView,
 } from "./gpuCodeObjectsView.js";
+
+// Exercise page splitting at the former 1 MiB allowance; the shipped
+// allowance is large enough that these fixtures would return whole.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const report = () =>
   gpuCodeObjectsSchema.parse({

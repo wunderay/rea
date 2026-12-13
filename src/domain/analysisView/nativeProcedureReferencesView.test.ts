@@ -1,10 +1,17 @@
-import { expect, it } from "vitest";
+import { expect, it, afterAll } from "vitest";
 
 import type { AnalysisViewParent } from "./analysisViewParent.js";
 import {
   procedureReferenceViewRequests,
   projectNativeProcedureReferencesView,
 } from "./nativeProcedureReferencesView.js";
+import { selectAnalysisViewPageBytesForTesting } from "./analysisViewPageAllowance.js";
+
+// Page-splitting checks run under the former 1 MiB page allowance.
+selectAnalysisViewPageBytesForTesting(1024 * 1024);
+afterAll(() => {
+  selectAnalysisViewPageBytesForTesting();
+});
 
 const PAGE_BYTES = 1024 * 1024;
 const selected = {
