@@ -1,5 +1,5 @@
 import { ConfigurationError } from "../domain/configurationErrors.js";
-import type { ClientRegistrationCommand } from "../domain/clientRegistrationCommand.js";
+import type { ClientRegistrationConnection } from "../domain/clientRegistrationCommand.js";
 import { errorMessage } from "../kernel/errorMessage.js";
 import { PRODUCT_IDENTITY } from "../identity.js";
 import { err, ok, type Result } from "../domain/result.js";
@@ -32,6 +32,10 @@ import { replaceClientRegistrationLauncher } from "./ClientRegistration.js";
 import { readClientPolicyBlock } from "./GeminiClientSettings.js";
 import { readOpenCodePolicyBlock } from "./OpenCodePolicy.js";
 import { admitClientStdioConnection } from "./ClientRegistrationConnection.js";
+import {
+  admitClientRemoteConnection,
+  replaceClientRegistrationRemote,
+} from "./ClientRegistrationRemote.js";
 import type { McpRegistrationClient } from "./McpRegistrationCatalog.js";
 import { readRegularFileTextSnapshot } from "../process/RegularFileRead.js";
 
@@ -97,7 +101,7 @@ const registrationDocumentFailure = (
 export const prepareRegistration = async (
   path: string,
   client: McpRegistrationClient,
-  launcher: ClientRegistrationCommand,
+  launcher: ClientRegistrationConnection,
   platform: NodeJS.Platform,
   launcherEnvironment: Readonly<NodeJS.ProcessEnv> = process.env,
 ) => {
@@ -141,14 +145,30 @@ export const prepareRegistration = async (
     layers.slice(0, targetIndex),
     platform,
   );
-  const desired = replaceClientRegistrationLauncher(
-    { dialect: parsed.dialect, profile: client.registrationProfile },
-    [launcher.command, ...launcher.args],
-    clientServerForEdit(parsed, PRODUCT_IDENTITY.mcpServerKey),
+  const registrationTarget = {
+    dialect: parsed.dialect,
+    profile: client.registrationProfile,
+  };
+  const previous = clientServerForEdit(parsed, PRODUCT_IDENTITY.mcpServerKey);
+  const inheritedServer =
     inherited === undefined
       ? undefined
-      : effectiveClientServer(inherited, PRODUCT_IDENTITY.mcpServerKey),
-  );
+      : effectiveClientServer(inherited, PRODUCT_IDENTITY.mcpServerKey);
+  const desired =
+    launcher.transport === "http"
+      ? replaceClientRegistrationRemote(
+          registrationTarget,
+          launcher.url,
+          previous,
+          inheritedServer,
+          client.displayName,
+        )
+      : replaceClientRegistrationLauncher(
+          registrationTarget,
+          [launcher.command, ...launcher.args],
+          previous,
+          inheritedServer,
+        );
   if (!desired.ok) return desired;
   // The client's own settings policy can exclude or override this entry.
   if (client.setupClient !== undefined) {
@@ -239,18 +259,35 @@ export const prepareRegistration = async (
 const admitEffectiveLauncher = (
   client: McpRegistrationClient,
   effective: ClientConfigurationDocument | undefined,
-  launcher: ClientRegistrationCommand,
+  launcher: ClientRegistrationConnection,
   overridePath?: string,
 ): Result<void, ConfigurationError> => {
-  const admitted = admitClientStdioConnection(
+  const server =
     effective === undefined
       ? undefined
-      : effectiveClientServer(effective, PRODUCT_IDENTITY.mcpServerKey),
-    {
-      dialect: effective?.dialect ?? client.format,
-      profile: client.registrationProfile,
-    },
-  );
+      : effectiveClientServer(effective, PRODUCT_IDENTITY.mcpServerKey);
+  const target = {
+    dialect: effective?.dialect ?? client.format,
+    profile: client.registrationProfile,
+  };
+  const diagnostics = {
+    settings_path: client.configPath,
+    ...(overridePath === undefined ? {} : { override_path: overridePath }),
+    ...(client.inlineConfiguration === undefined
+      ? {}
+      : { inline_origin: client.inlineConfiguration.origin }),
+  };
+  const overrideMessage = (selected: string) =>
+    `A higher-priority configuration${overridePath === undefined ? "" : ` at ${overridePath}`} overrides the selected ${selected}. Update that source before registering this command.${inlineCaution(client)}`;
+  if (launcher.transport === "http")
+    return admitClientRemoteConnection(server, target, launcher.url)
+      ? ok(undefined)
+      : err(
+          new ConfigurationError(overrideMessage("remote MCP server URL"), {
+            diagnostics,
+          }),
+        );
+  const admitted = admitClientStdioConnection(server, target);
   if (
     !admitted.ok ||
     admitted.value.command !== launcher.command ||
@@ -259,19 +296,11 @@ const admitEffectiveLauncher = (
     return err(
       new ConfigurationError(
         admitted.ok
-          ? `A higher-priority configuration${overridePath === undefined ? "" : ` at ${overridePath}`} overrides the selected stdio launcher. Update that source before registering this command.${inlineCaution(client)}`
+          ? overrideMessage("stdio launcher")
           : admitted.error.cause.message,
         {
           ...(admitted.ok ? {} : { cause: admitted.error.cause }),
-          diagnostics: {
-            settings_path: client.configPath,
-            ...(overridePath === undefined
-              ? {}
-              : { override_path: overridePath }),
-            ...(client.inlineConfiguration === undefined
-              ? {}
-              : { inline_origin: client.inlineConfiguration.origin }),
-          },
+          diagnostics,
         },
       ),
     );
@@ -280,7 +309,7 @@ const admitEffectiveLauncher = (
 
 const verifyProjectLauncher = async (
   client: McpRegistrationClient,
-  launcher: ClientRegistrationCommand,
+  launcher: ClientRegistrationConnection,
   platform: NodeJS.Platform,
   transactionPath: string,
   proposed?: Pick<ProjectConfigurationReadOptions, "candidates"> & {

@@ -11,7 +11,10 @@ import { expect, it } from "vitest";
 
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { writeClientRegistrationBackup } from "../../../src/application/ClientRegistrationBackup.js";
-import { mcpRegistrationReportSchema } from "../../../src/contracts/mcpRegistration.js";
+import {
+  mcpRegistrationReportSchema,
+  mcpStdioRegistrationReportSchema,
+} from "../../../src/contracts/mcpRegistration.js";
 import { cliTest } from "../../support/cli/cliFixture.js";
 import { registrationEnvironment } from "../../support/cli/registrationEnvironment.js";
 
@@ -62,7 +65,7 @@ cliTest(
 
     const first = await run([]);
     expect(first.exitCode, first.stderr).toBe(0);
-    const firstReport = mcpRegistrationReportSchema.parse(first.json);
+    const firstReport = mcpStdioRegistrationReportSchema.parse(first.json);
     expect(firstReport.clients).toMatchObject([
       {
         client: "amp",

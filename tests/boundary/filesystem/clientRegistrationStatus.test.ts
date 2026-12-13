@@ -60,6 +60,34 @@ describe("client registration status", () => {
     ]);
   });
 
+  it("reports a remote registration as left to the person, not as invalid", async () => {
+    const home = await createTestTempDirectory("rea-remote-status-");
+    await writeFile(
+      join(home, ".claude.json"),
+      JSON.stringify({
+        mcpServers: {
+          rea: { type: "http", url: "https://fixture.invalid/mcp" },
+        },
+      }),
+    );
+
+    const statuses = await readClientRegistrationStatuses(
+      home,
+      "/current/rea",
+      { platform: HOST_PLATFORM.platform },
+    );
+
+    expect(statuses).toEqual([
+      expect.objectContaining({
+        client: "claude_code",
+        config_path: join(home, ".claude.json"),
+        command: [],
+        state: "manual",
+        remediation: expect.stringContaining("remote MCP server URL"),
+      }),
+    ]);
+  });
+
   it("distinguishes aligned, stale, missing, and invalid registrations", async () => {
     const home = await createTestTempDirectory("rea-registrations-");
     const currentEntry = join(home, "current-rea.mjs");

@@ -7,13 +7,24 @@ export interface ClientRegistrationCommand {
   readonly args: readonly string[];
 }
 
+/** A remote MCP server reached over Streamable HTTP at the caller's URL text. */
+export interface ClientRegistrationRemote {
+  readonly url: string;
+}
+
+/** What a registration connects to: a local stdio launcher or a remote server. */
+export type ClientRegistrationConnection =
+  | ({ readonly transport?: "stdio" } & ClientRegistrationCommand)
+  | ({ readonly transport: "http" } & ClientRegistrationRemote);
+
 export interface ClientRegistrationCommandIssue {
   readonly kind:
     | "invalid_type"
     | "invalid_argument"
     | "empty_command"
     | "unterminated_quote"
-    | "unsupported_transport";
+    | "unsupported_transport"
+    | "url_credentials";
   readonly message: string;
 }
 
@@ -21,10 +32,12 @@ export interface ClientRegistrationCommandIssue {
  * Registration text separates words with ASCII spaces. Single/double quotes
  * delimit adjacent fragments, including empty arguments. Backslashes and shell
  * punctuation are literal data. Structured defaults bypass text tokenization.
+ * A single word that parses as an HTTP(S) URL selects a remote server; a URL
+ * anywhere after the executable remains a launcher argument.
  */
-export const parseClientRegistrationCommand = (
+export const parseClientRegistrationConnection = (
   input: unknown,
-): Result<ClientRegistrationCommand, ClientRegistrationCommandIssue> => {
+): Result<ClientRegistrationConnection, ClientRegistrationCommandIssue> => {
   let words: readonly string[];
   if (typeof input === "string") {
     const parsed = registrationWords(input);
@@ -54,13 +67,22 @@ export const parseClientRegistrationCommand = (
         "The registration executable and arguments cannot contain NUL characters. Remove them before registering the client.",
     });
   const source = URL.parse(command);
-  if (source?.protocol === "http:" || source?.protocol === "https:")
+  if (source?.protocol !== "http:" && source?.protocol !== "https:")
+    return ok({ transport: "stdio", command, args });
+  if (args.length > 0)
     return err({
       kind: "unsupported_transport",
       message:
-        "This command registers stdio launchers. HTTP(S) URLs are not executable commands; configure the remote MCP server in the client's settings instead.",
+        "A remote MCP server URL must be the only word of the registration command. Remove the words after the URL, or register a local launcher whose arguments include the URL.",
     });
-  return ok({ command, args });
+  // Credentials in the URL would be persisted in plain client settings.
+  if (source.username !== "" || source.password !== "")
+    return err({
+      kind: "url_credentials",
+      message:
+        "The remote MCP server URL contains a user name or password. Remove the credentials from the URL before registering; REA does not store them in client settings. Configure authentication in the client's own settings instead.",
+    });
+  return ok({ transport: "http", url: command });
 };
 
 const registrationWords = (

@@ -373,6 +373,12 @@ export const clientRegistrationSourceFacts = (
         ? ["type", "url"]
         : connection.fields)
       fields.add(field);
+    // The members REA's own remote writer selects are always superseded.
+    if (profile.remote?.kind === "http") {
+      fields.add(profile.remote.urlField);
+      for (const field of Object.keys(profile.remote.selectors ?? {}))
+        fields.add(field);
+    }
     // An existing selector that already chooses stdio stays, including one
     // inherited through a YAML merge; only remote selectors are superseded.
     if (connection.kind === "flat")

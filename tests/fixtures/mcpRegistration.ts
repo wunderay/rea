@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArtifactResourceScope } from "../../src/resources/ArtifactResourceScope.js";
-import type { ClientRegistrationCommand } from "../../src/domain/clientRegistrationCommand.js";
+import type { ClientRegistrationConnection } from "../../src/domain/clientRegistrationCommand.js";
 import {
   registerMcpClient,
   registerMcpClients,
@@ -32,7 +32,7 @@ export const globalClient = (
  */
 export const registerMcpClientOnHost = (
   client: McpRegistrationClient,
-  launcher: ClientRegistrationCommand,
+  launcher: ClientRegistrationConnection,
   signal: AbortSignal | undefined,
   resources: ArtifactResourceScope,
 ) =>
@@ -47,7 +47,7 @@ export const registerMcpClientOnHost = (
 /** Register each host-resolved client in order, as `rea mcp add` does. */
 export const registerMcpClientsOnHost = (
   clients: readonly McpRegistrationClient[],
-  launcher: ClientRegistrationCommand,
+  launcher: ClientRegistrationConnection,
   signal: AbortSignal | undefined,
   resources: ArtifactResourceScope,
 ) =>

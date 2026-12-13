@@ -4,6 +4,8 @@
 
 ### Features
 
+- Register a remote MCP server with `rea mcp add --command <URL>`, written in each client's documented native shape, with backups, refresh, `unchanged` repeats and stdio switching. URLs with credentials are refused, and clients without a remote entry, such as Claude Desktop, fail precisely while others register.
+
 - Cluster artifact inventories from inline or retained Evidence, preserve source coverage and unresolved uniqueness, and retrieve complete results behind compact summaries. [#4589](https://github.com/morluto/rea/pull/4589). Thanks @llevel and @nikhilsaxena04.
 
 - Analyze ARMv7-A ELF32 executables with Ghidra, preserving AEABI declarations and pinned ARM/Thumb decoding through CLI, MCP and snapshots. Accept valid padded ELF section headers without allocating their full table. [#1922](https://github.com/morluto/rea/pull/1922). Thanks @BaaRai.

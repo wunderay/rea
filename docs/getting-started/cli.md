@@ -1885,10 +1885,16 @@ source must be updated before registration can succeed; readonly layers are neve
 copied into the selected file. An unknown project root fails before writing and
 does not fall back to global settings.
 
-`rea mcp add --command` accepts stdio launcher text. An HTTP(S) URL in the
-executable position is refused before any settings change; configure remote MCP
-transport in the client's own settings. Launcher arguments that happen to
-contain URLs remain arguments.
+`rea mcp add --command` accepts stdio launcher text or a single HTTP(S) URL.
+A URL that is the only word registers a remote MCP server over Streamable HTTP
+in each selected client's native shape, and the report carries
+`transport: "http"` and `url` instead of `command` and `args`. A URL followed by
+more words, or a URL that contains a user name or password, is refused before
+any settings change. A client whose native settings cannot hold a remote server
+fails with a precise error while other clients still register. Launcher
+arguments that happen to contain URLs remain arguments. See
+[remote MCP servers](client-configuration.md#remote-mcp-servers) for each
+client's entry.
 
 `rea mcp doctor --json` checks production MCP startup and reports child logs in
 `diagnostics`. It drains stderr while retaining at most its first 64 KiB of raw

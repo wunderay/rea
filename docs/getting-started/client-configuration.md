@@ -81,6 +81,42 @@ launcher; see [verification scope](../development/client-verification.md#launch-
 the registration's file does not carry as a
 [non-blocking unknown](installation.md#check-readiness-for-your-task).
 
+## Remote MCP servers
+
+`rea mcp add --command <URL>` registers a remote MCP server that the client
+reaches over Streamable HTTP instead of a local launcher. The URL must be the
+only word of `--command`; a URL after the executable stays a launcher argument.
+REA stores the URL text as given, including its query string, and refuses a URL
+that contains a user name or password, so credentials never reach client
+settings. Configure authentication, such as headers or OAuth, in the client's
+own settings; a refresh keeps those settings.
+
+Each client gets the remote entry its own documentation describes:
+
+| Client (`--agent`)                                                                                            | Native remote entry                |
+| ------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `claude-code`, `factory-droid`, `vscode`, `github-copilot-cli`, `fx`                                          | `type: "http"` and `url`           |
+| `cursor`, `codex`, `grok-build`, `kimi-code`, `pi`, `hermes`, `junie`, `kiro-cli`, `mastracode`, `zed`, `amp` | `url`                              |
+| `gemini-cli`                                                                                                  | `httpUrl`                          |
+| `windsurf`, `antigravity`                                                                                     | `serverUrl`                        |
+| `opencode`, `kilo-code`                                                                                       | `type: "remote"` and `url`         |
+| `cline`, `cline-cli`                                                                                          | `type: "streamableHttp"` and `url` |
+| `goose`                                                                                                       | `type: streamable_http` and `uri`  |
+| `mcporter`                                                                                                    | `baseUrl`                          |
+
+Claude Desktop does not connect to remote servers listed in
+`claude_desktop_config.json`, so `--agent claude-desktop` fails with a URL and
+leaves the file unchanged; add the URL as a custom connector in Claude Desktop
+instead. Other selected clients still register.
+
+Switching an existing entry between a launcher and a URL is a refresh: REA
+backs up the original file, removes the members only the old connection reads
+(such as `command`, `args`, `env` and `cwd`, or `url`), and keeps the client's
+own settings such as timeouts, tool filters and activation. Repeating the same
+URL reports `unchanged`. Doctor reports a remote registration as `manual`, and
+setup does not change it; run `rea mcp add` for that client without a URL to
+return to the local REA server.
+
 ## Setting launch variables in PowerShell
 
 Shell examples that prefix a command with `REA_MCP_OUTPUT_SCHEMA_PROFILE=compact`

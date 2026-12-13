@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { parseClientRegistrationCommand } from "./clientRegistrationCommand.js";
+import { parseClientRegistrationConnection } from "./clientRegistrationCommand.js";
 
 it.each([
   {
@@ -25,9 +25,9 @@ it.each([
 ])(
   "preserves exact registration words from $text",
   ({ text, command, args }) => {
-    expect(parseClientRegistrationCommand(text)).toEqual({
+    expect(parseClientRegistrationConnection(text)).toEqual({
       ok: true,
-      value: { command, args },
+      value: { transport: "stdio", command, args },
     });
   },
 );
@@ -42,7 +42,7 @@ it.each([
   null,
   [1],
 ])("refuses a registration without an admitted executable (%j)", (input) =>
-  expect(parseClientRegistrationCommand(input).ok).toBe(false),
+  expect(parseClientRegistrationConnection(input).ok).toBe(false),
 );
 
 it("preserves structured default words without command-text tokenization", () => {
@@ -54,33 +54,63 @@ it("preserves structured default words without command-text tokenization", () =>
     "tab\there",
     "$TOKEN",
   ];
-  const parsed = parseClientRegistrationCommand(selected);
+  const parsed = parseClientRegistrationConnection(selected);
   expect(parsed).toEqual({
     ok: true,
-    value: { command: selected[0], args: selected.slice(1) },
+    value: {
+      transport: "stdio",
+      command: selected[0],
+      args: selected.slice(1),
+    },
   });
   expect(selected[1]).toBe("");
 });
 
-it("refuses HTTP transport sources without echoing URL credentials", () => {
+it("selects a remote server for a single HTTP(S) URL word, preserving its text", () => {
   for (const source of [
     "https://fixture.invalid/mcp",
     "HTTPS://fixture.invalid/mcp",
-    "http://fixture-user:fixture-secret@fixture.invalid/mcp",
+    "http://127.0.0.1:8080/mcp?team=a&mode=b",
+    "'https://fixture.invalid/mcp?x=1'",
   ]) {
-    const parsed = parseClientRegistrationCommand(source);
-    expect(parsed.ok).toBe(false);
-    if (parsed.ok) throw new Error("Expected an unsupported transport");
-    expect(parsed.error.kind).toBe("unsupported_transport");
-    expect(parsed.error.message).toContain("stdio");
+    const url = source.replaceAll("'", "");
+    expect(parseClientRegistrationConnection(source)).toEqual({
+      ok: true,
+      value: { transport: "http", url },
+    });
+  }
+  expect(
+    parseClientRegistrationConnection(
+      "server https://fixture.invalid/argument",
+    ),
+  ).toEqual({
+    ok: true,
+    value: {
+      transport: "stdio",
+      command: "server",
+      args: ["https://fixture.invalid/argument"],
+    },
+  });
+});
+
+it("refuses URL credentials and launcher words after a URL without echoing them", () => {
+  for (const source of [
+    "http://fixture-user:fixture-secret@fixture.invalid/mcp",
+    "https://fixture-user@fixture.invalid/mcp",
+    "https://:fixture-secret@fixture.invalid/mcp",
+  ]) {
+    const parsed = parseClientRegistrationConnection(source);
+    if (parsed.ok) throw new Error("Expected refused credentials");
+    expect(parsed.error.kind).toBe("url_credentials");
     expect(parsed.error.message).not.toContain("fixture-secret");
     expect(parsed.error.message).not.toContain("fixture-user");
   }
-  expect(
-    parseClientRegistrationCommand("server https://fixture.invalid/argument"),
-  ).toEqual({
-    ok: true,
-    value: { command: "server", args: ["https://fixture.invalid/argument"] },
+  const trailing = parseClientRegistrationConnection(
+    "https://fixture.invalid/mcp --flag",
+  );
+  expect(trailing).toMatchObject({
+    ok: false,
+    error: { kind: "unsupported_transport" },
   });
 });
 
@@ -92,7 +122,7 @@ it.each([
 ])(
   "refuses OS-unrepresentable NUL in authored command/arguments: $input",
   ({ input }) => {
-    const parsed = parseClientRegistrationCommand(input);
+    const parsed = parseClientRegistrationConnection(input);
     expect(parsed).toMatchObject({
       ok: false,
       error: { kind: "invalid_argument" },
