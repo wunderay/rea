@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import { AnalysisSettings } from "./AnalysisSettings.js";
-import { AnalysisInputError } from "../domain/analysisErrorCore.js";
 import { projectAnalysisError } from "../domain/analysisErrorProjection.js";
 import {
   DEFAULT_ASAR_MAX_HEADER_BYTES,
@@ -27,15 +26,11 @@ import {
 } from "../config/runtimeAnalysisSettings.js";
 import { parseConfig } from "../config/parseConfig.js";
 
-/** The settings an inspection selects, failing the test on a refusal. */
+/** The settings an inspection selects. */
 const inspected = (
   store: AnalysisSettings,
   input?: Parameters<AnalysisSettings["inspect"]>[0],
-) => {
-  const result = store.inspect(input);
-  if (!result.ok) throw result.error;
-  return result.value;
-};
+) => store.inspect(input);
 
 it.each([
   ["inspect_native_api", [64, 7]],
@@ -117,14 +112,9 @@ it("updates atomically, restores launch values, and refuses stale or invalid wri
   expect(inspected(new AnalysisSettings({})).revision).toBe(0);
 });
 
-it("refuses an unknown operation while keeping known tools with no settings", () => {
+it("selects no settings for an unknown operation instead of refusing it", () => {
   const store = new AnalysisSettings({});
-  const refused = store.inspect({ operation: "nonexistent" });
-  if (refused.ok) throw new Error("Expected an unknown operation refusal");
-  expect(refused.error).toBeInstanceOf(AnalysisInputError);
-  expect(refused.error.issues).toEqual([
-    expect.objectContaining({ path: ["operation"], reason: "invalid_value" }),
-  ]);
+  expect(inspected(store, { operation: "nonexistent" }).settings).toEqual([]);
   expect(
     inspected(store, { operation: "trace_native_ui_action" }).settings,
   ).toEqual([]);

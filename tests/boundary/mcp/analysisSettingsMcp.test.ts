@@ -63,14 +63,13 @@ it("binds runtime settings through the shared table, outside analysis admission"
     ]),
   });
 
-  // A misspelled operation is refused instead of matching no settings.
+  // An unknown operation matches no settings rather than being refused.
   const unknown = await client.callTool({
     name: "inspect_analysis_settings",
     arguments: { operation: "nonexistent" },
   });
-  expect(unknown.isError).toBe(true);
-  expect(JSON.stringify(unknown.content)).toContain("Unknown operation");
-  expect(JSON.stringify(unknown.content)).toContain("invalid_request");
+  expect(unknown.isError).not.toBe(true);
+  expect(unknown.structuredContent).toMatchObject({ settings: [] });
   const noSettings = await client.callTool({
     name: "inspect_analysis_settings",
     arguments: { operation: "trace_native_ui_action" },

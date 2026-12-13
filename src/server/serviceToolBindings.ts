@@ -485,17 +485,13 @@ const SERVICE_TOOL_BINDINGS = {
   analysisSettings: (({ settings, delivery }) => ({
     inspect_analysis_settings: {
       admission: "sdk",
-      value: async (input) => {
-        const inspected = settings.inspect(input);
-        return jsonValueResult(
-          inspected.ok
-            ? ok({
-                ...inspected.value,
-                constraints: analysisSettingsConstraints(delivery),
-              })
-            : inspected,
-        );
-      },
+      value: async (input) =>
+        jsonValueResult(
+          ok({
+            ...settings.inspect(input),
+            constraints: analysisSettingsConstraints(delivery),
+          }),
+        ),
     },
     update_analysis_settings: {
       admission: "application",
