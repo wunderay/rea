@@ -11,13 +11,13 @@ import { projectAnalysisError } from "../../../src/domain/analysisErrorProjectio
 import {
   snapshotBinding,
   snapshotTarget,
+  STALE_ANALYSIS_SNAPSHOT_GUIDANCE,
 } from "../../../src/domain/analysisSnapshot.js";
 import {
   ANALYSIS_SNAPSHOT_PROFILE,
   ANALYSIS_SNAPSHOT_TARGET,
 } from "../../../src/domain/analysisSnapshot.fixture.js";
 import { createEvidenceBundle } from "../../../src/domain/evidenceBundle.js";
-import { RECREATE_EVIDENCE_GUIDANCE } from "../../../src/domain/evidenceFormat.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { withArtifactResourceScope } from "../../fixtures/artifactInventory.js";
 
@@ -131,7 +131,7 @@ describe.each([
   });
 });
 
-it("refuses a snapshot holding an earlier-format bundle with the recreate guidance", async () => {
+it("refuses a snapshot holding an earlier-format bundle as a stale cache", async () => {
   const root = await createTestTempDirectory("rea-snapshot-evidence-format-");
   const path = join(root, "snapshot.json");
   const { evidence_format: _current, ...unmarked } = createEvidenceBundle([]);
@@ -146,11 +146,11 @@ it("refuses a snapshot holding an earlier-format bundle with the recreate guidan
     code: "evidence_integrity_mismatch",
     details: {
       reason: expect.stringContaining(
-        "This Evidence bundle predates format revision",
+        "This analysis snapshot was saved by an earlier REA release",
       ),
     },
   });
-  expect(projected.details?.reason).toContain(RECREATE_EVIDENCE_GUIDANCE);
+  expect(projected.details?.reason).toContain(STALE_ANALYSIS_SNAPSHOT_GUIDANCE);
 });
 
 it("locates a bundle schema issue within the snapshot when reading and writing", async () => {

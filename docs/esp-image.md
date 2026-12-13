@@ -242,7 +242,8 @@ and a partition table sits where that origin puts `0x8000` (file offset
 `format: "esp-flash-image"` and that `flash_offset`, and `inspect_artifact`
 lists the same `open_binary` call as a next probe. `flash_dump` is null for
 every other image. An Evidence bundle or record from an earlier Evidence
-format revision is refused; recreate the observation.
+format revision is converted when read; its results are not rewritten, and
+its subject names no flash selection because that format did not record one.
 
 ## ESP8266 images
 

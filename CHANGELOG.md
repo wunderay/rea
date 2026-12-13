@@ -12,6 +12,8 @@
 
 - Prepare a relocatable Windows x64 bundle with Node, production dependencies and native controls for local CLI/MCP use without Node or npm installed on the destination. [#2136](https://github.com/morluto/rea/pull/2136). Thanks @Zhong-fan.
 
+- Read Evidence saved by REA 6.x (no `evidence_format`) and format 1 again: bundle, record and capture readers verify each record's original ID, convert it to format 2 with a derived `subject.identity`, a new ID and `imported_from` provenance, and rename references to records converted with it. Unknown subject facts stay explicit unknowns and are named in a limitation. Later formats are still refused, and analysis snapshots from earlier releases are refused as stale caches.
+
 ### Fixes
 
 - Bound native function match and inventory pages by serialized size while preserving row identity, source Evidence and oversized-row continuation. [#18633](https://github.com/morluto/rea/pull/18633). Thanks @xu91102.

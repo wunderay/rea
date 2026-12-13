@@ -1,5 +1,4 @@
 import {
-  admitEvidenceRecordFormat,
   EVIDENCE_FORMAT_REVISION,
   evidenceFormatSchema,
 } from "./evidenceFormat.js";
@@ -57,6 +56,9 @@ import {
   evidenceRelationshipCoverageSchema,
   type EvidenceRelationshipCoverage,
 } from "./relationshipCoverage.js";
+// Imported last: the converter imports this module back and reads none of
+// its bindings at load time.
+import { importEarlierEvidenceRecord } from "./legacyEvidenceImport.js";
 
 /** Predicate shared by ordinary provider analysis observations. */
 export const ANALYSIS_EVIDENCE_PREDICATE = "rea.analysis";
@@ -75,6 +77,9 @@ const SELECTION_FORMATS: Readonly<
   "esp-flash": ["esp-flash-image"],
   "universal-slice": ["mach-o-universal"],
 };
+/** Whether a subject format's identity carries a selection inside its bytes. */
+export const subjectFormatSelects = (format: string): boolean =>
+  Object.values(SELECTION_FORMATS).some((formats) => formats.includes(format));
 /** The file identity an Evidence subject commits to, with its format-owned declaration. */
 const subjectIdentitySchema = withEvidenceSubjectDeclaration(
   z.strictObject({
@@ -227,6 +232,12 @@ export type CallerInputPaths = Readonly<
   Record<string, string | readonly string[]>
 >;
 
+/** The earlier format and original ID of a record converted on read. */
+const importedFromSchema = z.strictObject({
+  evidence_format: z.literal(1).nullable(),
+  evidence_id: prefixedDigestSchema("ev"),
+});
+
 const evidenceBaseSchema = z
   .object({
     evidence_id: prefixedDigestSchema("ev"),
@@ -251,6 +262,11 @@ const evidenceBaseSchema = z
       .exactOptional()
       .describe(
         "Provider selection provenance of the recording session; absent on older records and outside semantic identity.",
+      ),
+    imported_from: importedFromSchema
+      .exactOptional()
+      .describe(
+        "Present only on Evidence converted on read from an earlier format: that format (null for unmarked REA 6.x Evidence) and the record's original Evidence ID. Part of semantic identity.",
       ),
     raw_result: jsonValueSchema.nullable(),
     normalized_result: jsonValueSchema,
@@ -541,7 +557,7 @@ export interface EvidenceObservation extends EvidenceObservationInput {
   readonly rawResult?: JsonValue;
 }
 
-type EvidenceWithoutId = Omit<EvidenceSchemaValue, "evidence_id">;
+export type EvidenceWithoutId = Omit<EvidenceSchemaValue, "evidence_id">;
 
 /** Content committed by an Evidence ID, excluding local request/display metadata. */
 export const evidenceSemanticContent = (
@@ -562,10 +578,14 @@ export const evidenceSemanticContent = (
   relationship_coverage: evidence.relationship_coverage,
   locations: evidence.locations,
   evidence_links: evidence.evidence_links,
+  // Absent on Evidence recorded in this format, so its ID is unchanged.
+  ...(evidence.imported_from === undefined
+    ? {}
+    : { imported_from: evidence.imported_from }),
 });
 
 /** Hash semantic content, including raw results and excluding local metadata. */
-const computeEvidenceId = (evidence: EvidenceWithoutId): string =>
+export const computeEvidenceId = (evidence: EvidenceWithoutId): string =>
   `ev_${digestCanonicalValue(evidenceSemanticContent(evidence), "Evidence")}`;
 
 /** Parse evidence and reject a syntactically valid but tampered semantic ID. */
@@ -575,8 +595,7 @@ export const parseEvidence = (input: unknown): Evidence => {
       ? immutableEvidenceSnapshots.get(input)
       : undefined;
   if (immutable !== undefined) return immutable;
-  admitEvidenceRecordFormat(input);
-  return authenticatedEvidenceSchema.parse(input);
+  return authenticatedEvidenceSchema.parse(importEarlierEvidenceRecord(input));
 };
 
 /** Evidence owns all presentation metadata excluded from its semantic identity. */
@@ -680,7 +699,6 @@ export const authenticateParsedEvidence = (
 ): Evidence => {
   const immutable = immutableEvidenceSnapshots.get(record);
   if (immutable !== undefined) return immutable;
-  admitEvidenceRecordFormat(record);
   const issue = evidenceIdIssue(record);
   if (issue !== undefined) throw new z.ZodError([issue]);
   if (!seal) return record;

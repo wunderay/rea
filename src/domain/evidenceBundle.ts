@@ -34,13 +34,12 @@ import {
 } from "./residualUnknown.js";
 import { freezeJsonSnapshot } from "./immutableJson.js";
 import {
-  admitEvidenceBundleFormat,
   EVIDENCE_FORMAT_REVISION,
   evidenceFormatSchema,
-  RECREATE_EVIDENCE_GUIDANCE,
   isUnsupportedEvidenceFormat,
   type UnsupportedEvidenceFormat,
 } from "./evidenceFormat.js";
+import { importEarlierEvidenceBundle } from "./legacyEvidenceBundleImport.js";
 
 const artifactManifestBaseSchema = z.strictObject({
   digest: z.strictObject({ sha256: digestSchema }),
@@ -309,15 +308,15 @@ const describeEvidenceBundleFailure = (
       message: `Expected an Evidence bundle with records and manifest arrays, but this JSON is one Evidence record (${record.evidence_id}). Export a session bundle with the MCP export_evidence_bundle tool and supply that file.`,
     };
   } catch (recordFailure: unknown) {
-    // An earlier-format record is not a current record either; the bundle
-    // failure below already carries the recreate guidance.
+    // A record in a format this release does not read is not a record
+    // either; the bundle failure below already names the format.
     if (
       !(recordFailure instanceof z.ZodError) &&
       !isUnsupportedEvidenceFormat(recordFailure)
     )
       throw recordFailure;
-    // The format owner decides earlier bundles once; its message carries the
-    // recreate guidance instead of per-field schema failures.
+    // The format owner refuses a later or malformed revision once instead
+    // of per-field schema failures.
     if (isUnsupportedEvidenceFormat(cause))
       return { kind: "unsupported-format", cause, message: cause.message };
     return {
@@ -325,7 +324,7 @@ const describeEvidenceBundleFailure = (
       cause,
       message:
         cause instanceof z.ZodError
-          ? `Evidence bundle does not match the bundle schema ${describeValidationFailure(cause)}. Supply an unmodified bundle produced by this REA release. ${RECREATE_EVIDENCE_GUIDANCE}`
+          ? `Evidence bundle does not match the bundle schema ${describeValidationFailure(cause)}. Supply an unmodified bundle exported by REA, or recreate the observations with this release.`
           : `Evidence bundle validation failed: ${describeValidationFailure(cause)}. Recreate or re-export the bundle, then try again.`,
     };
   }
@@ -355,8 +354,17 @@ const parseBundle = (input: unknown, seal: boolean): EvidenceBundle => {
     const owned = immutableBundles.get(input);
     if (owned !== undefined) return owned;
   }
-  admitEvidenceBundleFormat(input);
-  return authenticateBundle(evidenceBundleSchema.parse(input), seal);
+  // Earlier formats are converted here, once, so every bundle reader
+  // authenticates current Evidence.
+  const imported = importEarlierEvidenceBundle(input);
+  return authenticateBundle(
+    evidenceBundleSchema.parse(
+      imported === undefined
+        ? input
+        : createEvidenceBundle(imported.records, imported.unknowns),
+    ),
+    seal,
+  );
 };
 
 /**

@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import { createEvidenceBundle } from "../../../src/domain/evidenceBundle.js";
-import { RECREATE_EVIDENCE_GUIDANCE } from "../../../src/domain/evidenceFormat.js";
+import { LATER_EVIDENCE_FORMAT_GUIDANCE } from "../../../src/domain/evidenceFormat.js";
 import {
   createEvidence,
   evidenceSchema,
@@ -254,21 +254,22 @@ describe("reconstruction obligation ledger process provider admission", () => {
   );
 });
 
-it("reports unmarked and later Evidence bundle formats on one MCP connection", async () => {
+it("converts an unmarked bundle and refuses a later format on one MCP connection", async () => {
   const { evidence_format: revision, ...unmarked } = createEvidenceBundle([]);
   await withLedgerClient(async (request) => {
-    for (const [bundle, reason] of [
-      [unmarked, "This Evidence bundle predates format revision"],
-      [{ ...unmarked, evidence_format: revision + 1 }, "is not format"],
-    ] as const) {
-      const result = await request(bundle);
-      expect(result.isError).toBe(true);
-      const projected = parseMcpToolError(result);
-      expect(projected).toMatchObject(integrityError(reason));
-      expect(projected).toMatchObject(
-        integrityError(RECREATE_EVIDENCE_GUIDANCE),
-      );
-    }
+    expect((await request(unmarked)).isError).not.toBe(true);
+    const result = await request({
+      ...unmarked,
+      evidence_format: revision + 1,
+    });
+    expect(result.isError).toBe(true);
+    const projected = parseMcpToolError(result);
+    expect(projected).toMatchObject(
+      integrityError("written by a later REA release"),
+    );
+    expect(projected).toMatchObject(
+      integrityError(LATER_EVIDENCE_FORMAT_GUIDANCE),
+    );
   });
 });
 
