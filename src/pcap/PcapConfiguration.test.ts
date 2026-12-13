@@ -84,13 +84,16 @@ describe("resolvePcapTools", () => {
     expect(() =>
       resolvePcapTools({ [TSHARK_COMMAND_ENV]: "bin/tshark" }, "linux"),
     ).toThrow(/must be an absolute path/u);
-    // Not absolute on POSIX either; on Windows it is rooted on the current drive.
-    expect(() =>
+    // On Windows a path rooted on the current drive is accepted.
+    expect(
       resolvePcapTools(
-        { [TSHARK_COMMAND_ENV]: "\\tools\\tshark.exe" },
+        {
+          [TSHARK_COMMAND_ENV]: "\\tools\\tshark.exe",
+          [CAPINFOS_COMMAND_ENV]: "\\tools\\capinfos.exe",
+        },
         "win32",
-      ),
-    ).toThrow(/must be an absolute path/u);
+      ).tshark,
+    ).toEqual({ command: "\\tools\\tshark.exe", source: "environment" });
   });
 
   it("rejects a relative capinfos path explicitly", () => {

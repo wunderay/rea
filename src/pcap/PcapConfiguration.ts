@@ -18,7 +18,7 @@ import {
   AnalysisArtifactChangedError,
 } from "../domain/analysisErrorCore.js";
 import type { JsonValue } from "../domain/jsonValue.js";
-import { isQualifiedCallerPath } from "../filesystem/callerPath.js";
+import { isAbsoluteToolPath } from "../filesystem/callerPath.js";
 
 export interface WiresharkExecutableIdentity {
   readonly bytes: number;
@@ -113,7 +113,7 @@ export const selectWiresharkTool = (
   const configured = environment[key];
   if (configured === undefined || configured.trim() === "")
     return { command: tool, source: "path" };
-  if (!isQualifiedCallerPath(configured, platform))
+  if (!isAbsoluteToolPath(configured, platform))
     throw new PcapConfigurationFailure(
       `${tool}_not_absolute`,
       `${key} must be an absolute path to the ${tool} binary`,

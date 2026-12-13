@@ -5,7 +5,7 @@ import { projectAnalysisError } from "../../domain/analysisErrorProjection.js";
 import { capture } from "./desktopCapture.fixture.js";
 import { exportEnvironmentName } from "./DesktopExportInstall.js";
 
-it.each(["com0", "lpt0"])(
+it.each(["com1", "lpt1"])(
   "explains Windows device-name rejection for --name %s",
   (name) => {
     try {
@@ -27,3 +27,7 @@ it.each(["com0", "lpt0"])(
     throw new Error(`Expected ${name} to be rejected`);
   },
 );
+
+it.each(["com0", "lpt0"])("accepts --name %s as a bundle name", (name) => {
+  expect(() => exportEnvironmentName(capture(), name)).not.toThrow();
+});

@@ -18,6 +18,17 @@ export const isQualifiedCallerPath = (
     ? win32.isAbsolute(path) && win32.parse(path).root.length > 1
     : posix.isAbsolute(path);
 
+/**
+ * Whether a selected tool path is absolute for the platform. On Windows this
+ * admits drive-relative roots such as `\tools\adb.exe`, which resolve on the
+ * current drive, as the tool overrides always have.
+ */
+export const isAbsoluteToolPath = (
+  path: string,
+  platform: NodeJS.Platform = HOST_PLATFORM.platform,
+): boolean =>
+  platform === "win32" ? win32.isAbsolute(path) : posix.isAbsolute(path);
+
 /** True when a POSIX spelling contains a `..` segment, whose meaning only the filesystem knows. */
 export const hasParentTraversal = (path: string): boolean =>
   path.split("/").includes("..");

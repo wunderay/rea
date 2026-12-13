@@ -6,7 +6,7 @@ import {
   carriedReason,
 } from "../domain/analysisErrorCore.js";
 import { toolSetupRemediation } from "../domain/toolSetupRemediation.js";
-import { isQualifiedCallerPath } from "../filesystem/callerPath.js";
+import { isAbsoluteToolPath } from "../filesystem/callerPath.js";
 import { findWindowsExecutable } from "../process/WindowsExecutable.js";
 import { ProviderStartupDeadline } from "../process/ProviderDeadline.js";
 import { snapshotEnvironment } from "../process/snapshotEnvironment.js";
@@ -69,7 +69,7 @@ export const resolveAdbBinary = async (
       pathSource: "path",
       environment: selectedEnvironment,
     };
-  if (!isQualifiedCallerPath(configured, platform))
+  if (!isAbsoluteToolPath(configured, platform))
     throw new AdbConfigurationFailure(
       "not_absolute",
       `${ADB_BINARY_ENV} must be an absolute path to the adb binary`,

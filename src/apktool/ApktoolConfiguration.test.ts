@@ -62,12 +62,16 @@ describe("resolveApktoolCommand", () => {
     await expect(
       resolveApktoolCommand({ [APKTOOL_COMMAND_ENV]: "bin/apktool" }, "linux"),
     ).rejects.toThrow(/must be an absolute path/u);
+    // On Windows a path rooted on the current drive is accepted.
     await expect(
       resolveApktoolCommand(
         { [APKTOOL_COMMAND_ENV]: "\\tools\\apktool.bat" },
         "win32",
       ),
-    ).rejects.toThrow(/must be an absolute path/u);
+    ).resolves.toEqual({
+      command: "\\tools\\apktool.bat",
+      commandSource: "environment",
+    });
   });
 });
 

@@ -250,10 +250,8 @@ describe("planEnvironmentBundle portable names", () => {
       "prn",
       "aux",
       "nul",
-      "com0",
       "com1",
       "com9",
-      "lpt0",
       "lpt1",
       "lpt9",
     ])
@@ -265,15 +263,15 @@ describe("planEnvironmentBundle portable names", () => {
         },
       });
     for (const [name, range] of [
-      ["com0", "com0-com9"],
-      ["lpt0", "lpt0-lpt9"],
+      ["com1", "com1-com9"],
+      ["lpt1", "lpt1-lpt9"],
     ] as const)
       expect(nameRefusal(name)).toMatchObject({
         details: {
           issues: [{ message: expect.stringContaining(range) }],
         },
       });
-    for (const name of ["console", "com10", "nul-check"])
+    for (const name of ["console", "com10", "nul-check", "com0", "lpt0"])
       expect(planBundle({ name }).ok).toBe(true);
   });
 });
