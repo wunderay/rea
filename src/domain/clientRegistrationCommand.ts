@@ -90,18 +90,19 @@ export const parseClientRegistrationConnection = (
   if (secretParameters.length > 0)
     return err({
       kind: "url_credentials",
-      message: `The remote MCP server URL carries ${secretParameters.length === 1 ? "a query parameter" : "query parameters"} named like a key or token. Remove ${secretParameters.length === 1 ? "it" : "them"} from the URL before registering; REA does not store secrets in client settings. Configure authentication in the client's own settings instead.`,
+      message: `The remote MCP server URL carries ${secretParameters.length === 1 ? "a query parameter" : "query parameters"} that carry a key or token. Remove ${secretParameters.length === 1 ? "it" : "them"} from the URL before registering; REA does not store secrets in client settings. Configure authentication in the client's own settings instead.`,
     });
   return ok({ transport: "http", url: command });
 };
 
 /**
- * Query parameter names that conventionally carry a secret (API keys, access
- * and session tokens, signatures, passwords, OAuth codes). The name is enough
- * to refuse; the value is never read or echoed.
+ * The exact query parameter names that carry a transport credential (API keys,
+ * access tokens, signatures, passwords, OAuth codes). Only whole names match,
+ * so `author`, `keyspace` or `session_region` stay part of the endpoint; see
+ * the remote-registration exception in AGENTS.md. The value is never read.
  */
 const SECRET_QUERY_PARAMETER =
-  /key|token|secret|passw(or)?d|pwd|auth|credential|signature|^sig$|session|^code$|bearer|jwt/iu;
+  /^(?:api[-_]?key|x[-_]api[-_]key|key|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|session[-_]?token|token|bearer|jwt|auth|authorization|secret|client[-_]?secret|password|passwd|pwd|sig|signature|code)$/iu;
 
 const registrationWords = (
   text: string,

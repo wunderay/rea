@@ -16,7 +16,7 @@ Agents are REA's primary users, so design tools and results for agent use first.
 
 Configuration changes must be additive and idempotent, with backups. Installers must not install or upgrade unrelated software, including Homebrew, Node.js, npm, Java, or Ghidra; Ghidra and IDA are bring-your-own. `rea setup` must show its planned changes and require approval before writing files or installing Hopper.
 
-Preserve caller-selected inputs and local evidence, including output, URLs, paths, digests, and metadata. Redact transport authentication credentials and explicitly marked sensitive values; do not infer secrecy from names or text patterns. Do not persist the ambient environment merely because a child inherits it.
+Preserve caller-selected inputs and local evidence, including output, URLs, paths, digests, and metadata. Redact transport authentication credentials and explicitly marked sensitive values; do not infer secrecy from names or text patterns. One exception: `rea mcp add` refuses a remote URL whose query parameter has an exact credential name such as `api_key`, `token` or `sig`, because the URL would be stored in plain client settings. Do not persist the ambient environment merely because a child inherits it.
 
 ## Architecture and Cleanup
 

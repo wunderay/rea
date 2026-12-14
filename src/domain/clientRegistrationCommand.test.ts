@@ -109,6 +109,17 @@ it("refuses URL credentials and launcher words after a URL without echoing them"
     expect(parsed.error.message).not.toContain("fixture-secret");
     expect(parsed.error.message).not.toContain("fixture-user");
   }
+  for (const source of [
+    "https://fixture.invalid/mcp?author=fixture",
+    "https://fixture.invalid/mcp?authority=fixture",
+    "https://fixture.invalid/mcp?keyword=fixture",
+    "https://fixture.invalid/mcp?keyspace=fixture",
+    "https://fixture.invalid/mcp?session_region=fixture",
+  ])
+    expect(parseClientRegistrationConnection(source)).toEqual({
+      ok: true,
+      value: { transport: "http", url: source },
+    });
   const trailing = parseClientRegistrationConnection(
     "https://fixture.invalid/mcp --flag",
   );

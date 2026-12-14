@@ -83,3 +83,6 @@ website/.i18n-*/
 .impeccable/
 PRODUCT.md
 DESIGN.md
+
+# javac argument files written by local builds
+javac.*.args
