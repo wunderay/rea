@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { processArgumentSchema } from "../domain/process/processArgument.js";
 
-/** REA-owned registration options; commands are launch data, never helper acquisition. */
 export const mcpRegistrationOptionsSchema = z.object({
   agent: z
     .array(z.string())
@@ -64,19 +63,16 @@ const reportCompletion = {
   ok: z.boolean(),
   clients: z.array(clientOutcomeSchema),
 };
-/** A local launcher's exact selected argv and every selected client's completion. */
 export const mcpStdioRegistrationReportSchema = z.object({
   ...reportCompletion,
   command: z.string().min(1),
   args: z.array(z.string()),
 });
-/** A remote server's exact selected URL and every selected client's completion. */
 export const mcpRemoteRegistrationReportSchema = z.object({
   ...reportCompletion,
   transport: z.literal("http"),
   url: z.string().min(1),
 });
-/** Every selected client's completion, including partial work. */
 export const mcpRegistrationReportSchema = z.union([
   mcpStdioRegistrationReportSchema,
   mcpRemoteRegistrationReportSchema,

@@ -75,7 +75,6 @@ it("reports no matches and rejects invalid CLI inputs", async () => {
   });
   const empty = await run(["guidance", "--query", "   "]);
   expect(empty.exitCode).not.toBe(0);
-  // Hexadecimal spellings are accepted again: "0x2" reads as a two-match page.
   const hexLimit = await run(["guidance", "--query", "module", "--limit=0x2"]);
   expect(hexLimit.exitCode).toBe(0);
   const wordLimit = await run(["guidance", "--query", "module", "--limit=two"]);

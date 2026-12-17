@@ -6,14 +6,11 @@ import { parseSvdPeripheralMap } from "../firmware/firmwareSvdPeripherals.js";
 import { projectAnalysisView } from "./analysisView.js";
 import { analysisViewRequestSchema } from "./analysisViewRequest.js";
 
-// Exercise page splitting at the former 1 MiB allowance; the shipped
-// allowance is large enough that these fixtures would return whole.
 selectAnalysisViewPageBytesForTesting(1024 * 1024);
 afterAll(() => {
   selectAnalysisViewPageBytesForTesting();
 });
 
-/** RISC-V `lui a5, page` + `lw a4, 4(a5)` for each page, repeated per count. */
 const riscvPageLoads = (pages: readonly (readonly [number, number])[]) => {
   const words: number[] = [];
   for (const [page, count] of pages) {
@@ -27,7 +24,6 @@ const riscvPageLoads = (pages: readonly (readonly [number, number])[]) => {
   return bytes;
 };
 
-/** 20 MMIO pages: page 0x10000 is the SVD peripheral UART0 and has the most accesses. */
 const report = () => {
   const pages = Array.from(
     { length: 20 },

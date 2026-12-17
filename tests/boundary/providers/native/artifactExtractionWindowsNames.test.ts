@@ -10,8 +10,6 @@ import { SafeOutputTree } from "../../../../src/resources/SafeOutputTree.js";
 import { createTestTempDirectory } from "../../../fixtures/temporaryDirectory.js";
 import { withArtifactClient } from "../../../support/artifactClientScope.js";
 
-// The output tree applies its platform's naming rules; select Windows for the
-// destination only, so its naming rules are exercised on every host.
 beforeEach(() => {
   const create = SafeOutputTree.create.bind(SafeOutputTree);
   const spy = vi

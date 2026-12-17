@@ -7,11 +7,6 @@ import { createEvidence } from "../../../src/domain/evidence.js";
 const unknown =
   "Selected library coverage is incomplete; additional static candidates may exist. Matched means observed candidate presence, not complete uniqueness.";
 
-/**
- * A report with `count` native declarations and `libraries` libraries. With
- * `shared`, one static registration candidate names every declaration and
- * every binding matches it, as same-signature natives do.
- */
 const report = (count: number, libraries: number, shared = false) => {
   const declarations = Array.from({ length: count }, (_, index) => ({
     declaration_id: `jni_method_${String(index).padStart(64, "0")}`,
@@ -138,7 +133,6 @@ it("previews a large JNI report within the default agent result budget", async (
     }
   ).summary;
   expect(summary.bindings).toHaveLength(16);
-  // Libraries fit their byte allowance before the 16-row cap.
   const libraries = (
     viewed.value.normalized_result as unknown as {
       readonly summary: {
@@ -167,8 +161,6 @@ it("previews bindings with a shared candidate that carries every declaration", a
     view: { kind: "summary" },
   });
   if (!viewed.ok) throw viewed.error;
-  // Previews are bounded by count, not bytes: the first bindings arrive with
-  // the shared candidate even though its closure names all 600 declarations.
   expect(viewed.value.normalized_result).toMatchObject({
     coverage: { examined: 16, total: 600, next_offset: 16 },
     summary: {

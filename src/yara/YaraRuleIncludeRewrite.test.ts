@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { YARA_X_INCLUDE_LEXER_CASES } from "../../tests/fixtures/yara/includeLexerCases.js";
+import type { YaraImplementation } from "../domain/yara/yaraMatches.js";
 import { ArtifactReaderFailure } from "../resources/index.js";
 import { createYaraIncludeRewriter } from "./YaraRuleIncludeRewrite.js";
 
@@ -9,6 +11,7 @@ const rewrite = (
   platform: NodeJS.Platform = "linux",
   chunkSize?: number,
   maxOutputBytes?: number,
+  implementation?: YaraImplementation,
 ): Buffer => {
   const input =
     typeof source === "string" ? Buffer.from(source, "utf8") : source;
@@ -16,6 +19,7 @@ const rewrite = (
     sourcePath,
     platform,
     maxOutputBytes,
+    implementation,
   );
   if (chunkSize === undefined) {
     return Buffer.concat([rewriter.push(input), rewriter.finish()]);
@@ -231,5 +235,68 @@ describe("createYaraIncludeRewriter", () => {
     expect(() =>
       rewrite(input, winLongPath, "win32", undefined, winExpected.length - 1),
     ).toThrow(ArtifactReaderFailure);
+  });
+});
+
+describe("createYaraIncludeRewriter for YARA-X", () => {
+  const rewriteX = (
+    source: string,
+    sourcePath = "/rules/main.yar",
+    platform: NodeJS.Platform = "linux",
+    chunkSize?: number,
+  ): string =>
+    rewrite(
+      source,
+      sourcePath,
+      platform,
+      chunkSize,
+      undefined,
+      "yara-x",
+    ).toString("utf8");
+
+  it.each(YARA_X_INCLUDE_LEXER_CASES)(
+    "prefixes exactly the includes yr opens: $name",
+    ({ text, opened }) => {
+      const expected = opened.reduce(
+        (result, path) => result.replace(`"${path}"`, `"/rules/${path}"`),
+        text,
+      );
+      expect(rewriteX(text)).toBe(expected);
+      expect(rewriteX(text, undefined, undefined, 1)).toBe(expected);
+    },
+  );
+
+  it("keeps an escaped quote inside the include path", () => {
+    expect(rewriteX('include "a\\"b.yar"\n')).toBe(
+      'include "/rules/a\\"b.yar"\n',
+    );
+  });
+
+  it("tracks braces past multi-line strings and a regex after include", () => {
+    const input =
+      'rule A { meta: d = """\n{ \\"""\\" include "n.yar"\n""" condition: true }\ninclude "t.yar"\ninclude /x/\n';
+    expect(rewriteX(input)).toBe(input.replace('"t.yar"', '"/rules/t.yar"'));
+  });
+
+  it("writes Windows base directories with forward slashes", () => {
+    expect(
+      rewriteX(
+        'include "sub\\\\common.yar"\r\ninclude "D:/abs.yar"',
+        "C:\\rules\\packers\\main.yar",
+        "win32",
+      ),
+    ).toBe(
+      'include "C:/rules/packers/sub\\\\common.yar"\r\ninclude "D:/abs.yar"',
+    );
+  });
+
+  it("passes the path through when the base directory holds a backslash", () => {
+    const input = 'include "common.yar"\n';
+    expect(rewriteX(input, "/rules/a\\b/main.yar")).toBe(input);
+  });
+
+  it("keeps yara 4.x rules unchanged for YARA-X-only include spellings", () => {
+    const input = 'include\n"t3.yar"\ninclude"t2.yar"\n';
+    expect(rewrite(input, "/rules/main.yar").toString("utf8")).toBe(input);
   });
 });

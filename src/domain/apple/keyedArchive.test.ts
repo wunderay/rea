@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { MAX_PLIST_DEPTH } from "./plistValue.js";
-import { projectKeyedArchive } from "./keyedArchive.js";
+import {
+  keyedArchiveInputSchema,
+  projectKeyedArchive,
+} from "./keyedArchive.js";
 import { UnknownPlistScalar } from "./unknownPlistScalar.js";
 
 const deepValue = (depth: number): unknown => {
@@ -37,6 +40,34 @@ it("preserves an own root named __proto__ through selection and UID edge project
       status: "nil",
     }),
   );
+});
+
+describe("keyedArchiveInputSchema defaults", () => {
+  it("returns the maximum page by default and pages when a limit is selected", () => {
+    const input = keyedArchiveInputSchema.parse({});
+    expect(input.limit).toBe(20_000);
+
+    const archive = {
+      $archiver: "NSKeyedArchiver",
+      $objects: Array.from({ length: 300 }, (_, index) => `value-${index}`),
+      $top: { root: { CF$UID: 1 } },
+    };
+    const complete = projectKeyedArchive(archive, {
+      offset: input.offset,
+      limit: input.limit,
+    });
+    expect(complete.objects).toHaveLength(300);
+    expect(complete.truncated).toBe(false);
+
+    const paged = keyedArchiveInputSchema.parse({ limit: 256 });
+    const result = projectKeyedArchive(archive, {
+      offset: paged.offset,
+      limit: paged.limit,
+    });
+    expect(result.objects).toHaveLength(256);
+    expect(result.truncated).toBe(true);
+    expect(result.next_offset).toBe(256);
+  });
 });
 
 describe("projectKeyedArchive input bound", () => {

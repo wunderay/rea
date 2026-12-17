@@ -3,7 +3,7 @@
     "input compact": "fb435e80880f314a",
     "input full": "fb435e80880f314a",
     "output compact": "21f78854a410ab7b",
-    "output full": "c46807c31c47e393"
+    "output full": "2374b841d9841002"
   },
   "patterns": {
     "input": ["^0x[0-9a-f]{8}$", "^[0-9a-f]{64}$"],

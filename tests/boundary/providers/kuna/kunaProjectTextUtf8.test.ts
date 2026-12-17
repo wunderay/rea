@@ -14,8 +14,6 @@ it.skipIf(process.platform === "win32").each([
     });
     const client = open();
 
-    // Assembly requires the published project. The next query therefore reads
-    // the verified on-disk .c span instead of a cold subprocess response.
     const assembly = await run(client, "procedure_assembly", {
       procedure: "main",
     });
@@ -43,7 +41,6 @@ it.skipIf(process.platform === "win32").each([
         },
       });
     }
-    // Lossy C body text does not change independently verified assembly.
     const again = await run(client, "procedure_assembly", {
       procedure: "main",
     });

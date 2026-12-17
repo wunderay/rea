@@ -6,6 +6,7 @@ import { npmInvocation } from "../../../scripts/lib/npm-invocation.mjs";
 import { PRODUCT_IDENTITY } from "../../../src/identity.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { cliTest } from "../../support/cli/cliFixture.js";
+import type { TestProcesses } from "../../support/process/processFixture.js";
 
 const registrationSchema = z.object({
   mcpServers: z.object({
@@ -13,7 +14,47 @@ const registrationSchema = z.object({
   }),
 });
 
-// `npx rea-agents setup` is the onboarding path; npm exec is what npx runs.
+const offlineNpmEnvironment = (root: string, home: string) => ({
+  ...process.env,
+  HOME: home,
+  USERPROFILE: home,
+  npm_config_cache: join(root, "cache"),
+  npm_config_prefix: join(root, "prefix"),
+  npm_config_userconfig: join(root, "user.npmrc"),
+  npm_config_globalconfig: join(root, "global.npmrc"),
+  npm_config_update_notifier: "false",
+});
+
+const runOfflineSetup = async (
+  processes: TestProcesses,
+  cwd: string,
+  environment: NodeJS.ProcessEnv,
+) => {
+  const npm = npmInvocation(
+    [
+      "exec",
+      "--offline",
+      "--ignore-scripts",
+      "--yes",
+      `--package=file:${resolve(".")}`,
+      "--",
+      "rea",
+      "setup",
+      "--client",
+      "omp",
+      "--no-skill",
+      "--yes",
+      "--json",
+    ],
+    environment,
+  );
+  const setup = await processes.run(npm.command, npm.arguments, {
+    cwd,
+    env: environment,
+  });
+  expect(setup.exitCode, setup.stderr).toBe(0);
+};
+
 cliTest.skipIf(process.platform === "win32")(
   "real npx setup keeps writing a pinned npx registration",
   async ({ cli, processes }) => {
@@ -22,41 +63,10 @@ cliTest.skipIf(process.platform === "win32")(
       trusted = join(root, "trusted"),
       cache = join(root, "cache");
     for (const path of [home, trusted]) await mkdir(path, { recursive: true });
-    const environment = {
-      ...process.env,
-      HOME: home,
-      USERPROFILE: home,
-      npm_config_cache: cache,
-      npm_config_prefix: join(root, "prefix"),
-      npm_config_userconfig: join(root, "user.npmrc"),
-      npm_config_globalconfig: join(root, "global.npmrc"),
-      npm_config_update_notifier: "false",
-    };
+    const environment = offlineNpmEnvironment(root, home);
     const configPath = join(home, ".omp", "agent", "mcp.json");
     const npxSetup = async () => {
-      const npm = npmInvocation(
-        [
-          "exec",
-          "--offline",
-          "--ignore-scripts",
-          "--yes",
-          `--package=file:${resolve(".")}`,
-          "--",
-          "rea",
-          "setup",
-          "--client",
-          "omp",
-          "--no-skill",
-          "--yes",
-          "--json",
-        ],
-        environment,
-      );
-      const setup = await processes.run(npm.command, npm.arguments, {
-        cwd: trusted,
-        env: environment,
-      });
-      expect(setup.exitCode, setup.stderr).toBe(0);
+      await runOfflineSetup(processes, trusted, environment);
       return readFile(configPath, "utf8");
     };
 
@@ -67,8 +77,6 @@ cliTest.skipIf(process.platform === "win32")(
       command: "npx",
       args: ["-y", PRODUCT_IDENTITY.registrationPackageSpecifier, "mcp"],
     });
-    // The pinned runner resolves the package again on demand, so pruning
-    // the npx cache leaves the registration aligned.
     await rm(join(cache, "_npx"), { recursive: true, force: true });
     const doctor = await cli.run({
       arguments: ["doctor", "--client", "omp", "--skill=false", "--json"],

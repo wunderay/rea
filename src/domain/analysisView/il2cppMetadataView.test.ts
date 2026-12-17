@@ -629,7 +629,6 @@ it("pages generic method instances by definition, state, address, name and field
 
 it("keeps generic method issues out of summaries and pages them", () => {
   const source = parent(freezeJsonSnapshot(genericLinked()), true);
-  // Issues can outnumber what a summary may carry, so it keeps only a count.
   const summary = summarize(source);
   expect(summary).not.toHaveProperty("summary.binary.generic_methods.issues");
   expect(summary).toMatchObject({
@@ -662,7 +661,6 @@ it("keeps generic method issues out of summaries and pages them", () => {
   expect(none.ok && "items" in none.value ? none.value.items : null).toEqual(
     [],
   );
-  // Unrequested generic instances leave the issue count unknown, not zero.
   expect(
     summarize(parent(freezeJsonSnapshot(linkedReport()), true)),
   ).toMatchObject({ summary: { counts: { generic_method_issues: null } } });
@@ -737,7 +735,6 @@ it("reads a link retained before generic instances existed as not collected", ()
   expect(summary.unknowns.join(" ")).toContain(
     "did not collect generic_method_instances",
   );
-  // Instances without their registration facts, and facts without rows, are refused.
   for (const forged of [
     { ...historical, generic_method_instances: [] },
     {
@@ -766,21 +763,14 @@ it("refuses generic rows that break the address or definition invariants", () =>
     }).ok;
   };
   expect(variant({})).toBe(true);
-  // code needs both values, agreeing with the image base.
   expect(variant({ rva: "0x200" })).toBe(false);
   expect(variant({ rva: null })).toBe(false);
   expect(variant({ address: null })).toBe(false);
-  // Other states carry neither.
   expect(variant({ state: "no-body" })).toBe(false);
-  // unknown exactly when an issue names the row, and an issued row keeps no
-  // address even if its slot was valid.
   expect(variant({ state: "unknown", address: null, rva: null })).toBe(false);
-  // A named row needs a retained definition; an unnamed one may not have one,
-  // but is then unknown.
   expect(variant({ method: null })).toBe(false);
   expect(variant({ method: 9 })).toBe(false);
   expect(variant({ method: 9, name: null })).toBe(false);
-  // A method spec issue on row 0: its row is unknown and keeps no address.
   const issued = (rows: number[], state: "code" | "unknown" = "unknown") => {
     const linked = genericLinked();
     linked.binary!.generic_methods!.issues = rows.map((row) => ({
@@ -802,7 +792,6 @@ it("refuses generic rows that break the address or definition invariants", () =>
   expect(issued([2])).toBe(false);
   expect(issued([0, 2], "code")).toBe(false);
   expect(issued([0, 2, 4])).toBe(false);
-  // A nonempty table selects every layout fact; an empty one selects none.
   for (const field of [
     "generic_method_pointers_field",
     "generic_method_pointers_count",
@@ -832,7 +821,6 @@ it("refuses generic rows that break the address or definition invariants", () =>
   expect(
     projectIl2cppMetadataView(parent(empty, false), { kind: "summary" }).ok,
   ).toBe(false);
-  // One row per table entry.
   const short = genericLinked();
   short.generic_method_instances!.pop();
   expect(

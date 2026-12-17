@@ -32,7 +32,6 @@ import {
   normalizeJadxText,
 } from "./JadxProtocol.js";
 
-/** The adapter consumes tool payloads, never provider RPC details outside this layer. */
 export interface JadxToolPort {
   listClasses(input: {
     readonly query: string;
@@ -53,7 +52,6 @@ type Engine = z.infer<
   typeof androidResultSchemas.inspect_android_package
 >["engine"];
 type ClassSummary = z.infer<typeof jadxClassSchema>;
-/** Session facts shared by every request, and the caller's optional mapping. */
 export interface JadxAnalysisContext {
   readonly loaded: z.infer<typeof jadxLoadSchema> | undefined;
   readonly engine: Engine;
@@ -80,7 +78,6 @@ const methodsOf = (summary: Pick<ClassSummary, "methods">) => {
   });
 };
 
-/** Mapping lookups use the bridge's raw DEX identities, never display aliases. */
 const classQuery = (summary: ClassSummary): AndroidMappingQuery => ({
   kind: "class",
   name: summary.full_name,
@@ -115,7 +112,6 @@ const fieldQueries = (summary: ClassSummary): AndroidMappingQuery[] =>
     dex_type: field.dex_type,
   }));
 
-/** The optional mapping block; absent unless the caller selected a mapping. */
 const mappingOf = (
   mapping: AndroidMappingSource | undefined,
   queries: () => AndroidMappingQuery[],
@@ -287,8 +283,6 @@ const searchClasses = async (
   engine: Engine,
 ): Promise<JsonValue> => {
   const matchOffset = request.input.offset ?? 0;
-  // Without a limit every match is returned. One match past a selected page
-  // proves whether another page follows.
   const stopAfter =
     matchOffset + (request.input.limit ?? Number.POSITIVE_INFINITY);
   const matches: string[] = [];
@@ -370,7 +364,6 @@ const matchingMethods = (
   return candidates;
 };
 
-/** The method name matched several overloads and no overload_index chose one. */
 const ambiguousOverload = (
   request: AndroidRequest,
   candidates: ReturnType<typeof matchingMethods>,
@@ -465,7 +458,6 @@ const inspectMethod = async (
   });
 };
 
-/** Normalize only the selected analyst outcome and reject ambiguous engine selectors. */
 export const analyzeJadxRequest = async (
   tools: JadxToolPort,
   request: AndroidRequest,

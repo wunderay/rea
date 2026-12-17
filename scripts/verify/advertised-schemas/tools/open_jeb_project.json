@@ -3,7 +3,7 @@
     "input compact": "18d266261424a97c",
     "input full": "18d266261424a97c",
     "output compact": "21f78854a410ab7b",
-    "output full": "9c20bf00fe54383f"
+    "output full": "3cd5f1ef2b91ee30"
   },
   "patterns": {
     "input": ["^[^\\x00]*$"],

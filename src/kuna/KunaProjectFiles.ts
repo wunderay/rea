@@ -3,37 +3,24 @@ import { z } from "zod";
 import { err, ok, type Result } from "../domain/result.js";
 import { isRecord } from "../kernel/isRecord.js";
 
-/**
- * One function block in a `kuna decompile-project` `.c` file. The span covers
- * its `// Function:` header through the blank line that ends the block, which
- * is how REA serves one function without reading the whole file.
- */
 export interface KunaProjectFunction {
   readonly name: string;
-  /** Kuna's display address, a lowercase `0x…` virtual address. */
   readonly address: string;
   readonly cOffset: number;
   readonly cLength: number;
-  /** Kuna's own failure for this function; its block is then the header alone. */
   readonly error: string | null;
 }
 
-// Rendered by kuna-console's `render_c`: `// Function: {name} @ 0x{addr:x}`,
-// or `... @ 0x{addr:x}  (error: {message})` for a failed function. A name
-// can itself contain " @ ", so the address is the last such field.
 const HEADER = /^\/\/ Function: (.+) @ (0x[0-9a-f]+)(?: {2}\(error: (.*)\))?$/u;
 const HEADER_PREFIX = "// Function: ";
 
-/** Kuna's completed-export summary on stdout: `functions: N ok, M failed`. */
 const SUMMARY = /functions: (\d+) ok, (\d+) failed/u;
 
-/** Function counts Kuna reported for a finished export. */
 export interface KunaExportSummary {
   readonly decompiled: number;
   readonly failed: number;
 }
 
-/** Read the completed-file summary Kuna prints after finalizing an export. */
 export const parseKunaExportSummary = (
   stdout: string,
 ): KunaExportSummary | undefined => {
@@ -42,29 +29,18 @@ export const parseKunaExportSummary = (
   return { decompiled: Number(match[1]), failed: Number(match[2]) };
 };
 
-/** A structural line longer than this is not one Kuna wrote. */
 const MAX_KEPT_LINE_BYTES = 64 * 1024;
 
-/** One line a scan kept: where it starts in the file and its text. */
 interface KeptLine {
   readonly offset: number;
   readonly text: string;
 }
 
-/**
- * Decode selected source bytes, preserving a leading BOM. Invalid UTF-8 is
- * kept as replacement characters so damaged exports still read.
- */
 export const decodeKunaProjectText = (bytes: Uint8Array): string =>
   Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(
     "utf8",
   );
 
-/**
- * Stream a file's lines, keeping the text of only the lines whose first
- * `headBytes` bytes `keep` accepts. Every other line is skipped without being
- * buffered, so a large export is never held in memory.
- */
 const createLineScanner = (
   headBytes: number,
   keep: (head: Buffer) => boolean,
@@ -72,7 +48,6 @@ const createLineScanner = (
   const lines: KeptLine[] = [];
   let offset = 0;
   let lineStart = 0;
-  // Cross-chunk fragments of the active line while it is undecided or kept.
   const line: Buffer[] = [];
   let lineBytes = 0;
   let decided = false;
@@ -187,7 +162,6 @@ const scanLines = async (
 
 const HEADER_PREFIX_BYTES = Buffer.from(HEADER_PREFIX);
 
-/** Push-based scanner for `.c` function blocks so hashing and scanning share one read pass. */
 export const createKunaProjectSourceScanner = (summary: KunaExportSummary) => {
   const scanner = createLineScanner(HEADER_PREFIX_BYTES.length, (head) =>
     head.equals(HEADER_PREFIX_BYTES),
@@ -202,13 +176,6 @@ export const createKunaProjectSourceScanner = (summary: KunaExportSummary) => {
   };
 };
 
-/**
- * Split a finished export's `.c` into its function blocks.
- *
- * The `#include` preamble precedes the first header. The header count must
- * equal the functions Kuna reported, and every address must be distinct; an
- * export that fails either check is not a usable function inventory.
- */
 export const scanKunaProjectSource = async (
   chunks: AsyncIterable<Buffer>,
   summary: KunaExportSummary,
@@ -279,12 +246,10 @@ const inventorySchema = z.object({
   ),
 });
 
-/** One callable entry from `kuna functions --json`, including imports Kuna does not decompile. */
 export interface KunaInventoryFunction {
   readonly name: string;
   readonly address: string;
   readonly aliases: readonly string[];
-  /** Inventory extent: an upper bound clipped at the next entry, or 0 when unmeasured. */
   readonly size: number;
 }
 
@@ -307,7 +272,6 @@ const isStringArray = (value: unknown): value is readonly string[] => {
   return true;
 };
 
-/** Parse the callable-symbol inventory `kuna functions --json` writes. */
 export const parseKunaInventory = (
   text: string,
 ): Result<readonly KunaInventoryFunction[], string> => {
@@ -359,7 +323,6 @@ export const parseKunaInventory = (
   );
 };
 
-/** One labeled span of an export's `.asm`. */
 export interface KunaAssemblySpan {
   readonly name: string;
   readonly address: string;
@@ -367,24 +330,17 @@ export interface KunaAssemblySpan {
   readonly length: number;
 }
 
-/** Function listings and data labels found in an export's `.asm`. */
 export interface KunaAssemblyIndex {
-  /** Code labels, which name the same functions as the `.c`, by address. */
   readonly code: ReadonlyMap<string, KunaAssemblySpan>;
-  /** Labels in the `; --- data ---` tail: named globals and Kuna's `dat_`/`s_` names. */
   readonly data: ReadonlyMap<string, string>;
 }
 
-// Rendered by kuna-console: `{name}:  ; 0x{addr:x}` at column 0, optionally
-// followed by ` = dat_{addr:x}` in the data tail. A code label's listing runs
-// to the next label, the next `; --- ` section marker, or the end of the file.
 const LABEL = /^(.+):  ; (0x[0-9a-f]+)(?: = dat_[0-9a-f]+)?$/u;
 const SECTION_MARKER = "; --- ";
 const DATA_MARKER = "; --- data ---";
 const SPACE = 0x20;
 const TAB = 0x09;
 
-/** Index the labels of an export's `.asm` without holding the file in memory. */
 export const scanKunaAssembly = async (
   chunks: AsyncIterable<Buffer>,
 ): Promise<Result<KunaAssemblyIndex, string>> => {

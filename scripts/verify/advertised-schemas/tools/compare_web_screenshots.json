@@ -1,9 +1,9 @@
 {
   "schemas": {
-    "input compact": "bc61ada33b50f627",
-    "input full": "bc61ada33b50f627",
+    "input compact": "031d582533d500a4",
+    "input full": "031d582533d500a4",
     "output compact": "21f78854a410ab7b",
-    "output full": "511dafa8dfa01496"
+    "output full": "5c3f0dadd712fd98"
   },
   "patterns": {
     "input": ["^[0-9a-f]{64}$"],

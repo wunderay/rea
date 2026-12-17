@@ -246,6 +246,17 @@ describe("parseCliArgv", () => {
       });
   });
 
+  it.each([
+    [["--evidence-output", "bundle.json"]],
+    [["--evidenceOutput", "bundle.json"]],
+    [["--evidenceOutput=bundle.json"]],
+  ])("binds the documented Evidence output flag for %j", (argv) => {
+    const options = z.object({ evidence_output: z.string() });
+    expect(bound(argv, { options }).options).toEqual({
+      evidence_output: "bundle.json",
+    });
+  });
+
   it("stacks short aliases when all but the last are booleans", () => {
     expect(bound(["file", "-ym", "a"]).options).toMatchObject({
       yes: true,
@@ -271,7 +282,6 @@ describe("parseCliArgv", () => {
   });
 
   it("reports schema failures as field errors", () => {
-    // Positionals are validated first, so the missing path is reported alone.
     expect(failure(["--block-size", "abc", "--mode", "c"])).toMatchObject({
       kind: "validation",
       message: "Invalid input: expected string, received undefined",
@@ -286,7 +296,6 @@ describe("parseCliArgv", () => {
         },
       ],
     });
-    // Captured from incur 0.6.1's Parser.parse with the same schema and argv.
     expect(
       failure(["file", "--block-size", "abc", "--mode", "c"]),
     ).toMatchObject({

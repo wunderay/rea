@@ -3,7 +3,7 @@
     "input compact": "d5a86bf1ebfdca46",
     "input full": "d5a86bf1ebfdca46",
     "output compact": "21f78854a410ab7b",
-    "output full": "66b84a5898660b47"
+    "output full": "bc099619230afa60"
   },
   "patterns": {
     "input": ["^(?:[\\x2f\\\\]|[A-Za-z]:[\\x2f\\\\])[^\\x00]*$"],

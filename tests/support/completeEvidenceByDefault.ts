@@ -11,21 +11,8 @@ import { isJavaScriptApplicationPath } from "../../src/cli/coreBinaryCommands.js
 import { parseCliGlobalArguments } from "../../src/cliBuiltinArguments.js";
 import { COMPLETE_DETAIL } from "./completeDetail.js";
 
-/**
- * Test-harness delivery policy. Production omitted `detail` delivers complete
- * Evidence unless an agent result budget is selected; with one, a result over
- * it is delivered as a retained summary. Most tests read complete Evidence,
- * so the shared transport helpers request it by default. Tests whose subject
- * is budgeted delivery itself pass `"budgeted"` to send calls exactly as
- * written under the suggested budget.
- */
 export type TestDelivery = "completeEvidenceByDefault" | "budgeted";
 
-/**
- * The server environment for a test's delivery choice. The test environment
- * seeds the largest agent result budget so spawned processes deliver complete
- * Evidence; a "budgeted" test selects the suggested budget instead.
- */
 export const testDeliveryEnvironment = (
   environment: NodeJS.ProcessEnv,
   delivery: TestDelivery | undefined,
@@ -39,10 +26,6 @@ export const testDeliveryEnvironment = (
       }
     : environment;
 
-/**
- * A CLI child's application environment for a test's delivery choice: a
- * "budgeted" run selects the suggested budget unless the test chose its own.
- */
 export const testCliDeliveryEnvironment = (
   environment: NodeJS.ProcessEnv | undefined,
   delivery: TestDelivery | undefined,
@@ -61,13 +44,6 @@ const contracts = new Map(
   TOOL_CONTRACTS.map((contract) => [contract.name, contract] as const),
 );
 
-/**
- * Each budgeted operation must resolve to a tool contract; otherwise the
- * default could not know what it changes, so the harness fails loudly at
- * load instead of guessing. `src/contracts/analysisDetail.test.ts` proves the
- * list equals the contracts whose omitted `detail` is budgeted. Every other
- * tool, an REA contract or a forwarded upstream tool, is sent as written.
- */
 const budgeted: ReadonlySet<string> = new Set(
   AGENT_BUDGET_OPERATIONS.map((name) => {
     if (!contracts.has(name))
@@ -84,11 +60,6 @@ interface CliDetailMetadata {
   readonly jsOptionKeys: ReadonlySet<string>;
 }
 
-/**
- * CLI commands whose `--detail` accepts `"complete"`, read from the CLI's own
- * registry. Commands whose `--detail` uses another enum (such as
- * `import-reference-source` with `"full" | "summary"`) are excluded.
- */
 let cachedCliMetadata: CliDetailMetadata | undefined;
 const cliDetailMetadata = (): CliDetailMetadata => {
   if (cachedCliMetadata !== undefined) return cachedCliMetadata;
@@ -134,7 +105,6 @@ const cliDetailMetadata = (): CliDetailMetadata => {
   return cachedCliMetadata;
 };
 
-/** Whether an `analyze` invocation selects the JavaScript route (which takes `--detail`). */
 const selectsAnalyzeJavaScriptRoute = async (
   metadata: CliDetailMetadata,
   commandArgs: readonly string[],
@@ -153,11 +123,6 @@ const selectsAnalyzeJavaScriptRoute = async (
   return isJavaScriptApplicationPath(resolve(cwd ?? process.cwd(), target));
 };
 
-/**
- * The arguments one MCP call sends under the complete-Evidence default: a
- * budgeted tool called with neither `detail` nor `view` gets
- * `detail: "complete"`. Any other tool is sent as written.
- */
 export const completeEvidenceArguments = (
   name: string,
   arguments_: Record<string, unknown> | undefined,
@@ -169,12 +134,6 @@ export const completeEvidenceArguments = (
     : { ...selected, detail: "complete" };
 };
 
-/**
- * The argv one CLI invocation runs under the complete-Evidence default: a
- * command whose `--detail` accepts `"complete"`, given neither `--detail` nor
- * `--view` (and selecting a route that accepts `--detail` when routed), gets
- * `--detail complete` after the command word. Other commands run as written.
- */
 export const completeEvidenceCliArguments = async (
   arguments_: readonly string[],
   cwd?: string,
@@ -209,10 +168,6 @@ export const completeEvidenceCliArguments = async (
 
 const applied = new WeakSet<Client>();
 
-/**
- * Apply the complete-Evidence default to every `callTool` on this client.
- * The shared MCP helpers call it once per client they create.
- */
 export const applyCompleteEvidenceByDefault = (
   client: Client,
   delivery: TestDelivery = "completeEvidenceByDefault",

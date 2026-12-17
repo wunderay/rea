@@ -1,5 +1,6 @@
 import { posix, win32 } from "node:path";
 
+import type { YaraImplementation } from "../domain/yara/yaraMatches.js";
 import { ArtifactReaderFailure } from "../resources/index.js";
 
 /** Upper bound on a single buffered `include "..."` path before passing it through verbatim. */
@@ -16,7 +17,18 @@ type LexState =
   | "regex"
   | "regex_escape"
   | "include_ws"
-  | "include_path";
+  | "include_path"
+  | "include_path_escape"
+  | "include_trivia_slash"
+  | "include_line_comment"
+  | "include_block_comment"
+  | "include_block_comment_star"
+  | "quote_1"
+  | "quote_2"
+  | "multiline_string"
+  | "multiline_string_escape"
+  | "multiline_close_1"
+  | "multiline_close_2";
 
 const isIdentChar = (byte: number): boolean =>
   (byte >= 0x41 && byte <= 0x5a) ||
@@ -25,6 +37,13 @@ const isIdentChar = (byte: number): boolean =>
   byte === 0x5f;
 
 const isHorizSpace = (byte: number): boolean => byte === 0x20 || byte === 0x09;
+
+const isYaraXTrivia = (byte: number): boolean =>
+  byte === 0x20 ||
+  byte === 0x09 ||
+  byte === 0x0a ||
+  byte === 0x0d ||
+  byte >= 0x80;
 
 const isWhitespace = (byte: number): boolean =>
   byte === 0x20 ||
@@ -87,11 +106,17 @@ export const createYaraIncludeRewriter = (
   sourcePath: string,
   platform: NodeJS.Platform,
   maxOutputBytes?: number,
+  implementation: YaraImplementation = "yara",
 ): YaraIncludeRewriter => {
+  const yaraX = implementation === "yara-x";
   const pathApi = platform === "win32" ? win32 : posix;
-  const baseDir = pathApi.dirname(sourcePath);
+  const nativeBaseDir = pathApi.dirname(sourcePath);
+  const baseDir =
+    yaraX && platform === "win32"
+      ? nativeBaseDir.replaceAll("\\", "/")
+      : nativeBaseDir;
   const baseDirPrefix =
-    platform === "win32"
+    platform === "win32" && !yaraX
       ? /[\\/]$/u.test(baseDir)
         ? baseDir
         : `${baseDir}\\`
@@ -101,7 +126,9 @@ export const createYaraIncludeRewriter = (
   // YARA's `<include>[^\"]+` lexer rule ends at the first quote and cannot
   // represent line breaks; pass through verbatim if unrepresentable.
   const baseDirPrefixBytes =
-    baseDirPrefix.includes('"') || /[\r\n]/u.test(baseDirPrefix)
+    baseDirPrefix.includes('"') ||
+    /[\r\n]/u.test(baseDirPrefix) ||
+    (yaraX && baseDirPrefix.includes("\\"))
       ? null
       : Buffer.from(baseDirPrefix, "utf8");
 
@@ -152,7 +179,7 @@ export const createYaraIncludeRewriter = (
           emitBuffer(rawBytes);
           return;
         }
-        if (platform !== "win32") {
+        if (platform !== "win32" || yaraX) {
           // Preserve raw filename bytes and POSIX `link/..` components by prefixing
           // the rule file's parent directory directly without lexical normalization.
           if (baseDirPrefixBytes === null) {
@@ -188,6 +215,12 @@ export const createYaraIncludeRewriter = (
           const word = identOverflow ? "" : ident;
           ident = "";
           identOverflow = false;
+          if (braceDepth === 0 && word === "include" && yaraX) {
+            canStartRegex = false;
+            state = "include_ws";
+            step(byte);
+            return;
+          }
           if (braceDepth === 0 && word === "include" && isHorizSpace(byte)) {
             emit(byte);
             canStartRegex = false;
@@ -212,7 +245,7 @@ export const createYaraIncludeRewriter = (
         if (byte === 0x22) {
           emit(byte);
           canStartRegex = false;
-          state = "string";
+          state = yaraX ? "quote_1" : "string";
           return;
         }
         if (byte === 0x7b) {
@@ -236,7 +269,7 @@ export const createYaraIncludeRewriter = (
         }
       };
 
-      for (const byte of chunk) {
+      const step = (byte: number): void => {
         switch (state) {
           case "code":
             processCodeByte(byte);
@@ -292,8 +325,11 @@ export const createYaraIncludeRewriter = (
             state = byte === 0x0a ? "code" : "regex";
             break;
           case "include_ws":
-            if (isHorizSpace(byte)) {
+            if (yaraX ? isYaraXTrivia(byte) : isHorizSpace(byte)) {
               emit(byte);
+            } else if (yaraX && byte === 0x2f) {
+              emit(byte);
+              state = "include_trivia_slash";
             } else if (byte === 0x22) {
               emit(byte);
               includePathBytes = [];
@@ -304,7 +340,10 @@ export const createYaraIncludeRewriter = (
             }
             break;
           case "include_path":
-            if (byte === 0x22) {
+            if (yaraX && byte === 0x5c) {
+              includePathBytes.push(byte);
+              state = "include_path_escape";
+            } else if (byte === 0x22) {
               emitRewrittenPath(includePathBytes);
               emit(byte);
               includePathBytes = [];
@@ -322,13 +361,87 @@ export const createYaraIncludeRewriter = (
               includePathBytes.push(byte);
             }
             break;
+          case "include_path_escape":
+            state = "include_path";
+            if (byte === 0x0a || byte === 0x0d) step(byte);
+            else includePathBytes.push(byte);
+            break;
+          case "include_trivia_slash":
+            if (byte === 0x2f) {
+              emit(byte);
+              state = "include_line_comment";
+            } else if (byte === 0x2a) {
+              emit(byte);
+              state = "include_block_comment";
+            } else {
+              canStartRegex = true;
+              state = "slash_pending";
+              step(byte);
+            }
+            break;
+          case "include_line_comment":
+            emit(byte);
+            if (byte === 0x0a) state = "include_ws";
+            break;
+          case "include_block_comment":
+            emit(byte);
+            if (byte === 0x2a) state = "include_block_comment_star";
+            break;
+          case "include_block_comment_star":
+            emit(byte);
+            if (byte === 0x2f) state = "include_ws";
+            else if (byte !== 0x2a) state = "include_block_comment";
+            break;
+          case "quote_1":
+            if (byte === 0x22) {
+              emit(byte);
+              state = "quote_2";
+            } else {
+              state = "string";
+              step(byte);
+            }
+            break;
+          case "quote_2":
+            if (byte === 0x22) {
+              emit(byte);
+              state = "multiline_string";
+            } else {
+              state = "code";
+              processCodeByte(byte);
+            }
+            break;
+          case "multiline_string":
+            emit(byte);
+            if (byte === 0x5c) state = "multiline_string_escape";
+            else if (byte === 0x22) state = "multiline_close_1";
+            break;
+          case "multiline_string_escape":
+            emit(byte);
+            state = "multiline_string";
+            break;
+          case "multiline_close_1":
+          case "multiline_close_2":
+            if (byte === 0x22) {
+              emit(byte);
+              state =
+                state === "multiline_close_1" ? "multiline_close_2" : "code";
+            } else {
+              state = "code";
+              processCodeByte(byte);
+            }
+            break;
         }
-      }
+      };
+
+      for (const byte of chunk) step(byte);
       return Buffer.from(out);
     },
 
     finish(): Buffer {
-      if (state === "include_path" && includePathBytes.length > 0) {
+      if (
+        (state === "include_path" || state === "include_path_escape") &&
+        includePathBytes.length > 0
+      ) {
         reserveBytes(includePathBytes.length);
         const tail = Buffer.from(includePathBytes);
         includePathBytes = [];

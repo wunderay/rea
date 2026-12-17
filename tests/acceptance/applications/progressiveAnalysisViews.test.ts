@@ -59,7 +59,6 @@ it("loads retained analysis views only when needed, preserving complete schemas,
     (tool) => tool.name === "inspect_analysis_view",
   );
   expect(loaded).toBeDefined();
-  // The default full output profile advertises the complete output schema.
   expect(loaded?.outputSchema).toMatchObject({ type: "object" });
   expect(changed).toHaveBeenCalledTimes(2);
   const source = {

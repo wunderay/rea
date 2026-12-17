@@ -14,13 +14,6 @@ import type { JsonValue } from "../domain/jsonValue.js";
 import { err } from "../domain/result.js";
 import type { ProviderOperation } from "./providerOperationToolHandler.js";
 
-/**
- * Route managed PE/CLI operations to the execution-free managed reader. A
- * call without `path` reads the active target when it is a managed PE, else
- * the managed file last selected through this server; the selection lasts as
- * long as the returned router. The open target wins, so close, reset and
- * target switches never hide it behind an earlier path.
- */
 export const managedAnalysisForAdmission = (
   activeTarget: (() => BinaryTarget | undefined) | undefined,
   createManagedBinarySession: () =>
@@ -55,7 +48,6 @@ export const managedAnalysisForAdmission = (
   });
 };
 
-/** Omitting `path` conforms to the schema; the session supplies no managed target. */
 const missingManagedTarget = (
   operation: string,
   targetOpen: boolean,
@@ -76,12 +68,6 @@ const missingManagedTarget = (
   );
 };
 
-/**
- * Route an `inspect_artifact` call that names a path to the path's own
- * inspection, independently of the open target; a call without one keeps
- * inspecting the open target. The path is a selection, not an inventory
- * parameter, so the provider receives the remaining fields.
- */
 export const artifactAnalysisForAdmission =
   (
     createPathInspection: () => Promise<ArtifactPathInspectionDependencies>,
@@ -101,7 +87,6 @@ export const artifactAnalysisForAdmission =
     },
   });
 
-/** Extraction writes under a destination REA creates for the caller's root. */
 export const artifactExecutionParameters = (
   operation: ProviderOperation,
   parameters: Readonly<Record<string, JsonValue>>,

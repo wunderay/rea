@@ -6,10 +6,7 @@ import { describe, expect } from "vitest";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { cliTest, type CliResult } from "../../support/cli/cliFixture.js";
 
-// Hexadecimal, binary, exponent and integral-fraction spellings are accepted
-// again as their integer values (16, or 10 for "1e1").
 const ACCEPTED_SPELLINGS = ["0x10", "0b10000", "1e1", "16.0"];
-// Signed and padded text is still refused.
 const MALFORMED_TEXT = ["+16", " 16"];
 
 const nativeUi = (...flags: string[]): string[] => [
@@ -20,7 +17,6 @@ const nativeUi = (...flags: string[]): string[] => [
   ...flags,
 ];
 
-/** A present plist, so only option parsing can refuse at validation. */
 const plist = async (): Promise<string> => {
   const root = await createTestTempDirectory("rea-utility-options-");
   const path = join(root, "Info.plist");
@@ -48,11 +44,9 @@ const expectPastValidation = (result: CliResult): void => {
 };
 
 describe("utility command integer options", () => {
-  // The options share one parser, so one takes every spelling.
   cliTest.for(MALFORMED_TEXT)(
     "rejects %j as a native UI --pid value",
     async (value, { cli }) => {
-      // A later flag replaces the decimal --pid default.
       const result = await cli.run({
         arguments: [...nativeUi(`--pid=${value}`), "--json"],
       });

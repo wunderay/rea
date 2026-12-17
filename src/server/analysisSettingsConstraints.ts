@@ -3,7 +3,6 @@ import { MAX_JSON_DEPTH } from "../domain/jsonValue.js";
 import type { ToolResultDelivery } from "./ToolResultDelivery.js";
 import { ANALYSIS_VIEW_PAGE_BYTES } from "../domain/analysisView/analysisViewPageAllowance.js";
 
-/** Transport and host facts stay distinct from the agent-editable policy registry. */
 export const analysisSettingsConstraints = (delivery: ToolResultDelivery) => [
   {
     control: "REA_MCP_MAX_RESPONSE_BYTES",

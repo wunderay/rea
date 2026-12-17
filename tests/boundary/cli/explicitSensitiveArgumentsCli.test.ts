@@ -47,11 +47,9 @@ describe("CLI --sensitive-value parser diagnostics", () => {
         `--sensitiveValue=${LITERAL}`,
         `--no-${LITERAL}`,
       ],
-      // The schema key spelling declares the value like the documented flag.
       message: "Unknown flag: --no-[REDACTED]",
     },
     {
-      // Incur removes builtin output flags before reading the declared value.
       name: "builtin flag before the declared value",
       arguments: [
         ...CAPTURE,
@@ -139,7 +137,6 @@ describe("CLI --sensitive-value parser diagnostics", () => {
         retryable: false,
       });
 
-      // An accepted output value is honored, so the service failure is JSON.
       const accepted = await cli.run({
         arguments: [
           ...CAPTURE,
@@ -236,7 +233,6 @@ describe("CLI --sensitive-value output-value diagnostics", () => {
         '[REDACTED] format: "bogus". [REDACTED] one of: toon, json, yaml, md, jsonl',
     },
     {
-      // Codes and keys identify the contract, not caller text.
       name: "code and key",
       declared: ["UNKNOWN", "code", "message"],
       arguments: ["--format", "bogus"],

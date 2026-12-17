@@ -45,7 +45,6 @@ describe("resolveAdbBinary", () => {
     await expect(
       resolveAdbBinary({ [ADB_BINARY_ENV]: "tools/adb" }, "linux"),
     ).rejects.toThrow(/must be an absolute path/u);
-    // Rooted on the current drive, as Windows tool overrides accept.
     await expect(
       resolveAdbBinary({ [ADB_BINARY_ENV]: "\\tools\\adb.exe" }, "win32"),
     ).resolves.toMatchObject({ binary: "\\tools\\adb.exe" });

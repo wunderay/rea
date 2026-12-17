@@ -20,8 +20,6 @@ import { analysisInputErrorFromIssues } from "../domain/inputIssueProjection.js"
 import { AnalysisInputError } from "../domain/analysisErrorCore.js";
 import { err, ok } from "../domain/result.js";
 
-/** Whether a tool or a setting names the operation. */
-/** One runtime's admitted overrides and operation snapshots; never writes configuration. */
 export class AnalysisSettings {
   readonly #accepted = new AsyncLocalStorage<AnalysisSettingsSnapshot>();
   #current: AnalysisSettingsSnapshot = Object.freeze({
@@ -40,7 +38,6 @@ export class AnalysisSettings {
       ]),
     );
   }
-  /** Provider readers inherit exactly the snapshot accepted by their enclosing operation. */
   readonly read = (): AnalysisSettingsSnapshot =>
     this.#accepted.getStore() ?? this.#current;
   run<Value>(operation: () => Value): Value {
@@ -48,7 +45,6 @@ export class AnalysisSettings {
       runWithAnalysisOperationSnapshot(this.#current, operation),
     );
   }
-  /** Describe the settings an optional tool, operation or provider selects; an unmatched operation selects no settings. */
   inspect(input: z.infer<typeof inspectAnalysisSettingsInputSchema> = {}) {
     return this.#snapshot(input);
   }
@@ -90,7 +86,6 @@ export class AnalysisSettings {
         new AnalysisInputError(
           "update_analysis_settings",
           {
-            // The revision is well formed; the settings changed since it was read.
             conformsToInputContract: true,
             userMessage: `Settings revision conflict: expected ${input.data.expected_revision}, current ${this.#current.revision}.`,
             remediationAction: `Call inspect_analysis_settings to review the current settings, then retry with expected_revision ${this.#current.revision}.`,

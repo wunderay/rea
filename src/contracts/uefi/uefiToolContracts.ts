@@ -22,7 +22,6 @@ import {
   toolContractMetadata,
 } from "../toolEffects.js";
 
-/** A view selects a page of retained Evidence, so complete delivery has none. */
 const requireSummaryForView = (
   input: {
     readonly detail?: "complete" | "summary" | undefined;
@@ -38,7 +37,6 @@ const requireSummaryForView = (
     });
 };
 
-/** Delivery is an adapter choice; the parser receives only its own scan input. */
 export const inspectUefiFirmwareRequestSchema =
   uefiInputSchemas.inspect_uefi_firmware
     .extend({
@@ -56,7 +54,6 @@ export const inspectUefiFirmwareRequestSchema =
     })
     .superRefine(requireSummaryForView);
 
-/** Delivery is an adapter choice; the extractor receives only its own input. */
 export const extractUefiFirmwareRequestSchema =
   uefiInputSchemas.extract_uefi_firmware
     .extend({
@@ -74,7 +71,6 @@ export const extractUefiFirmwareRequestSchema =
     })
     .superRefine(requireSummaryForView);
 
-/** Pure-TS UEFI firmware cartography and extraction with one owned LZMA lane. */
 export const UEFI_TOOL_CONTRACTS = [
   {
     name: "inspect_uefi_firmware",

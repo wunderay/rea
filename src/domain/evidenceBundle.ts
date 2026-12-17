@@ -12,7 +12,10 @@ import { err, ok, type Result } from "./result.js";
 import { describeValidationFailure } from "./validationFailure.js";
 import { equalJsonText } from "./jsonSerialization.js";
 import { z } from "zod";
-import { canonicalJsonSerializer } from "./canonicalDigest.js";
+import {
+  canonicalJsonSerializer,
+  createCanonicalKeyEncoder,
+} from "./canonicalDigest.js";
 import { sortByStringKey, uniqueSortedBy } from "./canonicalOrdering.js";
 
 import { compareUnicodeCodePoints } from "./unicodeCodePointOrder.js";
@@ -70,7 +73,6 @@ export const evidenceBundleSchema = z.strictObject({
   records: z.array(evidenceSchema),
 });
 
-/** Strict bundle parser that detaches sealed JSON payloads for mutable caller exports. */
 export const detachedEvidenceBundleSchema = evidenceBundleSchema.extend({
   records: z.array(detachedEvidenceSchema),
 });
@@ -78,22 +80,18 @@ export const detachedEvidenceBundleSchema = evidenceBundleSchema.extend({
 export type EvidenceBundle = z.infer<typeof evidenceBundleSchema>;
 const immutableBundles = new WeakMap<object, EvidenceBundle>();
 
-/** Recognize an authenticated sealed bundle without traversing or copying it. */
 export const isImmutableEvidenceBundle = (
   input: unknown,
 ): input is EvidenceBundle =>
   typeof input === "object" && input !== null && immutableBundles.has(input);
 
-/** Caller input has valid shape but is not in authenticated canonical form. */
 class NonCanonicalEvidenceBundleError extends TypeError {
-  /** The top-level sections whose content differs from canonical form. */
   constructor(readonly sections: readonly string[]) {
     super(`Evidence bundle sections are not canonical: ${sections.join(", ")}`);
     this.name = "NonCanonicalEvidenceBundleError";
   }
 }
 
-/** Caller input lists the same Evidence record more than once. */
 class DuplicateEvidenceRecordError extends TypeError {
   constructor() {
     super("Evidence bundle contains duplicate record IDs");
@@ -101,7 +99,6 @@ class DuplicateEvidenceRecordError extends TypeError {
   }
 }
 
-/** Build and authenticate a sealed bundle while reusing immutable Evidence records. */
 export const createImmutableEvidenceBundle = (
   records: readonly Evidence[],
   unknowns: readonly ResidualUnknown[] = [],
@@ -123,7 +120,6 @@ export const createImmutableEvidenceBundle = (
   return bundle;
 };
 
-/** Project records into a deterministic bundle whose order has no semantics. */
 export const createEvidenceBundle = (
   records: readonly Evidence[],
   unknowns: readonly ResidualUnknown[] = [],
@@ -186,7 +182,6 @@ export const createEvidenceBundle = (
   };
 };
 
-/** Group every unknown revision by ID in encounter order. */
 export const groupUnknownHistories = (unknowns: readonly ResidualUnknown[]) => {
   const groups = new Map<string, ResidualUnknown[]>();
   for (const unknown of unknowns)
@@ -194,7 +189,6 @@ export const groupUnknownHistories = (unknowns: readonly ResidualUnknown[]) => {
   return groups;
 };
 
-/** Retain target records, their linked sources, and eligible complete unknown histories. */
 export const evidenceBundleForTarget = (
   bundle: EvidenceBundle,
   sha256: string,
@@ -210,8 +204,6 @@ export const evidenceBundleForTarget = (
       const mutationEvidenceIds = new Set(unknown.mutation_evidence_ids);
       return referencedEvidenceIds(unknown).every((evidenceId) => {
         const record = recordsById.get(evidenceId);
-        // Mutation subjects record the target active at the time of an edit,
-        // which need not be the question's immutable investigation scope.
         return (
           (record !== undefined &&
             evidenceFileTarget(record)?.sha256 === sha256) ||
@@ -254,9 +246,6 @@ export const evidenceBundleForTarget = (
       )
       .map((record) => record.evidence_id),
   );
-  // Source Evidence may have no subject or describe a different artifact.
-  // Follow only explicit links from selected records, retaining missing links
-  // as missing rather than inventing or importing unrelated observations.
   const pendingEvidence = [...selectedIds];
   for (let index = 0; index < pendingEvidence.length; index += 1) {
     const record = recordsById.get(pendingEvidence[index] ?? "");
@@ -289,7 +278,6 @@ type EvidenceBundleValidationFailure =
   | InvalidResidualUnknownGraphError
   | NonCanonicalEvidenceBundleError;
 
-/** Expected source rejection, including authenticated standalone Evidence. */
 export type EvidenceBundleFailure = {
   readonly kind: "single-record" | "unsupported-format" | "invalid-bundle";
   readonly message: string;
@@ -308,15 +296,11 @@ const describeEvidenceBundleFailure = (
       message: `Expected an Evidence bundle with records and manifest arrays, but this JSON is one Evidence record (${record.evidence_id}). Export a session bundle with the MCP export_evidence_bundle tool and supply that file.`,
     };
   } catch (recordFailure: unknown) {
-    // A record in a format this release does not read is not a record
-    // either; the bundle failure below already names the format.
     if (
       !(recordFailure instanceof z.ZodError) &&
       !isUnsupportedEvidenceFormat(recordFailure)
     )
       throw recordFailure;
-    // The format owner refuses a later or malformed revision once instead
-    // of per-field schema failures.
     if (isUnsupportedEvidenceFormat(cause))
       return { kind: "unsupported-format", cause, message: cause.message };
     return {
@@ -330,21 +314,17 @@ const describeEvidenceBundleFailure = (
   }
 };
 
-/** Parse records, verify semantic IDs, and reject inconsistent manifests. */
 export const parseEvidenceBundle = (input: unknown): EvidenceBundle => {
   return parseBundle(input, false);
 };
 
-/** Authenticate and seal snapshot-owned payloads, throwing validation failures. */
 export const parseImmutableEvidenceBundle = (input: unknown): EvidenceBundle =>
   parseBundle(input, true);
 
-/** Read expected source failures as facts; implementation failures still throw. */
 export const safeParseEvidenceBundle = (
   input: unknown,
 ): Result<EvidenceBundle, EvidenceBundleFailure> => readBundle(input, false);
 
-/** Authenticate and seal file-owned payloads once for downstream zero-copy reuse. */
 export const safeParseImmutableEvidenceBundle = (
   input: unknown,
 ): Result<EvidenceBundle, EvidenceBundleFailure> => readBundle(input, true);
@@ -367,10 +347,6 @@ const parseBundle = (input: unknown, seal: boolean): EvidenceBundle => {
   );
 };
 
-/**
- * Refusal of one standalone Evidence record where a bundle is required; its
- * `detected_kind` matches the file reader's `wrong-kind` fact.
- */
 export const singleEvidenceRecordIssue = (
   path: readonly (string | number)[],
   message: string,
@@ -381,7 +357,6 @@ export const singleEvidenceRecordIssue = (
   observed: { detected_kind: "evidence-record" },
 });
 
-/** Read a source bundle while preserving unexpected implementation failures. */
 export const readEvidenceBundle = (
   input: unknown,
   context: {
@@ -429,7 +404,6 @@ const readBundle = (
   }
 };
 
-/** Authenticate evidence and bundle invariants after the bundle shape is parsed. */
 export const authenticateParsedEvidenceBundle = (
   parsed: EvidenceBundle,
 ): EvidenceBundle => authenticateBundle(parsed, false);
@@ -442,10 +416,12 @@ const authenticateBundle = (
   if (new Set(recordIds).size !== recordIds.length)
     throw new DuplicateEvidenceRecordError();
   validateUnknownGraph(parsed.unknowns, parsed.records);
+  const keys =
+    parsed.records.length > 1 ? createCanonicalKeyEncoder() : undefined;
   const canonical = createEvidenceBundle(
     parsed.records.map((record, index) => {
       try {
-        return authenticateParsedEvidence(record, seal);
+        return authenticateParsedEvidence(record, seal, keys);
       } catch (cause: unknown) {
         if (cause instanceof z.ZodError)
           throw new z.ZodError(
@@ -478,8 +454,6 @@ const authenticateBundle = (
     }
   }
   if (differingSections.length > 0)
-    // Name only the sections that differ, so an unchanged section is not
-    // blamed for another section's ordering or content.
     throw new NonCanonicalEvidenceBundleError(differingSections);
   if (seal) {
     freezeJsonSnapshot(canonical);
@@ -576,11 +550,6 @@ const validateUnknownReferences = (
     validateVerifiedResolution(unknown, evidenceById);
 };
 
-/**
- * Validate one new residual-unknown revision against an already valid ledger.
- * This keeps ordinary mutations proportional to the affected revision while
- * full bundle imports continue to validate the complete graph.
- */
 export const validateResidualUnknownAddition = (
   unknown: ResidualUnknown,
   evidenceById: Pick<ReadonlyMap<string, Evidence>, "get" | "has">,
@@ -598,9 +567,6 @@ export const validateResidualUnknownAddition = (
       unknown_id: unknown.unknown_id,
     });
   validateUnknownReferences(unknown, evidenceById, currentHeads);
-  // In a valid graph, no existing node can point to an absent ID. Since the
-  // schema rejects self-relations, a new node's outgoing edges cannot close a
-  // cycle; keep graph traversal for revisions of existing nodes only.
   if (current !== undefined) {
     const dependencies = unknown.relationships
       .filter((relationship) => relationship.type === "depends-on")

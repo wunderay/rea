@@ -8,14 +8,8 @@ import {
   type CompactOutputSchemaPresentation,
 } from "./compactOutputSchema.js";
 
-/** Advertise the canonical output schema unchanged. */
 export type CanonicalOutputSchemaPresentation = "canonical";
 
-/**
- * Output advertisements recorded for named tools. Every other listed tool,
- * including one registered live after the catalog was recorded, is presented
- * with `live`.
- */
 export interface RecordedOutputAdvertisement {
   readonly recordedTools: ReadonlySet<string>;
   readonly live:
@@ -23,24 +17,8 @@ export interface RecordedOutputAdvertisement {
     | CanonicalOutputSchemaPresentation;
 }
 
-// The one owner of what a client receives for a tool: its description, input
-// schema and output schema. The server's registration and `tools/list`
-// listing, catalog identities, served environment catalogs and client
-// verifiers all derive the advertised tool here from the canonical JSON
-// Schemas; canonical server-side validation is unchanged.
-
-/** How the canonical schemas of one catalog are advertised. */
 export interface AdvertisedToolPresentation {
-  /**
-   * The per-tool input budget of the compact presentation, or `annotated`:
-   * project into the portable dialect and keep nested annotations, for a
-   * catalog that bounds its own size.
-   */
   readonly input: CompactInputSchemaPresentation | "annotated";
-  /**
-   * Output schemas are bounded by this presentation, already bounded for the
-   * named recorded tools, or omitted without one.
-   */
   readonly output:
     | CompactOutputSchemaPresentation
     | CanonicalOutputSchemaPresentation
@@ -48,14 +26,12 @@ export interface AdvertisedToolPresentation {
     | undefined;
 }
 
-/** The client-facing fields of one tool, canonical or advertised. */
 export interface AdvertisedToolSchemas {
   readonly description?: string | undefined;
   readonly inputSchema?: Record<string, unknown> | undefined;
   readonly outputSchema?: Record<string, unknown> | undefined;
 }
 
-/** The tool description followed by the input guidance its schema omits. */
 const describe = (
   description: string | undefined,
   guidance: readonly string[],
@@ -67,8 +43,6 @@ const describe = (
     : `${description}\n\n${input}`;
 };
 
-// The SDK and the contract metadata memoize each canonical schema object, so
-// repeated listings and both output profiles reuse one projection.
 const annotated = new WeakMap<
   object,
   ReturnType<typeof projectToAdvertisedDialect>
@@ -89,10 +63,6 @@ const presentInput = (
   return projected;
 };
 
-/**
- * The advertised description and input schema. Reading the description
- * projects the schema; a tool without an input schema keeps its description.
- */
 export const advertiseToolInput = (
   description: string | undefined,
   inputSchema: Record<string, unknown>,
@@ -113,7 +83,6 @@ const compactedOutput = new WeakMap<
   Map<number, Record<string, unknown>>
 >();
 
-/** The advertised output schema, or undefined when the presentation omits it. */
 export const advertiseToolOutput = (
   outputSchema: Record<string, unknown>,
   presentation: AdvertisedToolPresentation["output"],
@@ -122,8 +91,11 @@ export const advertiseToolOutput = (
   if (presentation === undefined) return undefined;
   if (presentation === "canonical") return outputSchema;
   let budgetBytes: number | undefined;
-  if ("recordedTools" in presentation) {
-    // Named recorded tools already carry their presented schema.
+  if (
+    typeof presentation === "object" &&
+    presentation !== null &&
+    "recordedTools" in presentation
+  ) {
     if (toolName === undefined || !presentation.recordedTools.has(toolName))
       budgetBytes =
         presentation.live === "canonical"
@@ -147,7 +119,6 @@ export const advertiseToolOutput = (
   return advertised;
 };
 
-/** Everything a client receives for one tool, from its canonical schemas. */
 export const advertiseTool = (
   canonical: AdvertisedToolSchemas,
   presentation: AdvertisedToolPresentation,

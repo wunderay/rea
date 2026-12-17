@@ -22,10 +22,8 @@ import {
   parseLimitConstraint,
 } from "./parseFailureAnalysisError.js";
 
-/** XML 1.0 literal line endings; Unicode separators remain source characters. */
 export const XML_LINE_ENDING = /\r\n?|\n/gu;
 
-/** Decode textual true/false after the caller applies its format's whitespace policy. */
 export const parseTrueFalseText = (value: string | null): boolean | null => {
   const folded = value?.toLowerCase();
   if (folded === "true") return true;
@@ -33,15 +31,12 @@ export const parseTrueFalseText = (value: string | null): boolean | null => {
   return null;
 };
 
-/** Match an XML element node regardless of namespace. */
 export const isXmlElement = (node: Node | null): node is Element =>
   node !== null && node.nodeType === 1;
 
-/** Match an element in no namespace, including under an explicit empty default. */
 export const isUnqualifiedXmlElement = (node: Node | null): node is Element =>
   isXmlElement(node) && node.namespaceURI === null;
 
-/** Direct child elements in document order. An empty namespace selects unqualified elements. */
 export function* iterateXmlChildElements(
   element: Element,
   local?: string,
@@ -78,59 +73,54 @@ export const xmlFirstChildNamed = (
 ): Element | undefined =>
   iterateXmlChildElements(element, local, namespace).next().value;
 
-/** Trim the first matching child's subtree text, treating blank text as absent. */
 export const xmlFirstChildTrimmedText = (
   element: Element,
   local: string,
 ): string | null =>
   xmlFirstChildNamed(element, local)?.textContent?.trim() || null;
 
-/** Read a qualified attribute, trimming its value and treating blank text as absent. */
 export const xmlTrimmedAttribute = (
   element: Element,
   name: string,
-): string | null => element.getAttribute(name)?.trim() || null;
+  { trim = true }: { readonly trim?: boolean } = {},
+): string | null => {
+  const value = element.getAttribute(name);
+  if (value === null) return null;
+  return trim ? value.trim() || null : value;
+};
 
-/** Join a node's direct text and CDATA in source order. */
-export const xmlDirectText = (node: Node): string => {
+const directTextOrNull = (node: Node): string | null => {
   const parts: string[] = [];
   for (let child = node.firstChild; child !== null; child = child.nextSibling) {
     if (child.nodeType === 3 || child.nodeType === 4)
       parts.push(child.nodeValue ?? "");
   }
-  return parts.join("");
+  return parts.length === 0 ? null : parts.join("");
 };
 
-/** Trim direct text, treating missing or blank text as absent. */
+export const xmlDirectText = (node: Node): string =>
+  directTextOrNull(node) ?? "";
+
 export const xmlTrimmedDirectText = (
   element: Element | undefined,
-): string | null =>
-  element === undefined ? null : xmlDirectText(element).trim() || null;
+  { trim = true }: { readonly trim?: boolean } = {},
+): string | null => {
+  const text = element === undefined ? null : directTextOrNull(element);
+  return trim ? text?.trim() || null : text;
+};
 
 const XML_FORMAT = "xml";
 
-/**
- * Open elements `checkXmlSyntax` retains by default: unbounded, so every
- * well-formed document reaches the format reader, whose own guards still
- * apply.
- */
 const SHIPPED_XML_ELEMENT_DEPTH_LIMIT = Number.MAX_SAFE_INTEGER;
 
-/** Effective element-depth ceiling of the syntax check. */
 export let XML_ELEMENT_DEPTH_LIMIT = SHIPPED_XML_ELEMENT_DEPTH_LIMIT;
 
-/**
- * Select a finite element-depth ceiling so tests can exercise the refusal
- * path without building documents of the shipped depth. Call with no
- * argument to restore the shipped value.
- */
 export const selectXmlElementDepthLimitForTesting = (
   limit: number = SHIPPED_XML_ELEMENT_DEPTH_LIMIT,
 ): void => {
   XML_ELEMENT_DEPTH_LIMIT = limit;
 };
 
-/** The syntax ceiling, reported as one fixed parser allowance. */
 export const XML_ELEMENT_DEPTH_ALLOWANCE = {
   name: "The XML element depth allowance",
   kind: "parser",
@@ -153,7 +143,6 @@ const xmlDepthRecovery = () =>
     },
   );
 
-/** How XML failed: ill-formed syntax, a refused DOCTYPE, or the element-depth ceiling. */
 export type XmlParseFailure =
   | ParseFailureError<"malformed">
   | ParseFailureError<"unsupported">
@@ -166,7 +155,6 @@ const notWellFormed = (cause?: unknown): ParseFailureError<"malformed"> =>
     { cause },
   );
 
-/** A DOCTYPE, or its internal subset, that the document policy refuses. */
 const unsupportedDoctype = (
   field: "doctype" | "internal-subset",
 ): ParseFailureError<"unsupported"> =>
@@ -178,7 +166,6 @@ const unsupportedDoctype = (
     { field },
   );
 
-/** A failure the syntax check threw itself. */
 const isXmlFailure = (cause: unknown): cause is XmlParseFailure =>
   cause instanceof ParseFailureError &&
   cause.failure.format === XML_FORMAT &&
@@ -197,17 +184,12 @@ const xmlDepthLimit = (depth: number): ParseFailureError<"limit"> =>
     },
   );
 
-/** The syntax ceiling, as distinct from a later format's own node budget. */
 export const isXmlElementDepthLimit = (
   cause: unknown,
 ): cause is ParseFailureError<"limit"> =>
   isParseLimit(cause, XML_FORMAT) &&
   cause.failure.limit.name === "xml-element-depth";
 
-/**
- * Public refusal for the syntax ceiling. Package providers keep their own
- * format limits. `path` is set when the document is the selected artifact.
- */
 export const xmlElementDepthConstraint = (
   operation: string,
   path: string | undefined,
@@ -220,37 +202,26 @@ export const xmlElementDepthConstraint = (
   });
 };
 
-/** The failure the syntax check established; any other throw is ill-formed XML. */
 const xmlFailure = (cause: unknown): XmlParseFailure =>
   isXmlFailure(cause) ? cause : notWellFormed(cause);
 
-/** Whether a DOCTYPE's text, as saxes reports it, opens an internal subset: a `[` outside its quoted literals. */
 const declaresInternalSubset = (declaration: string): boolean =>
   declaration.replace(/"[^"]*"|'[^']*'/gu, "").includes("[");
 
-/** XML 1.0's `NameStartChar`, and the further characters `NameChar` allows. */
 const NAME_START = String.raw`:A-Z_a-z\u{C0}-\u{D6}\u{D8}-\u{F6}\u{F8}-\u{2FF}\u{370}-\u{37D}\u{37F}-\u{1FFF}\u{200C}\u{200D}\u{2070}-\u{218F}\u{2C00}-\u{2FEF}\u{3001}-\u{D7FF}\u{F900}-\u{FDCF}\u{FDF0}-\u{FFFD}\u{10000}-\u{EFFFF}`;
 const NAME_MORE = String.raw`\-.0-9\u{B7}\u{300}-\u{36F}\u{203F}\u{2040}`;
-/** XML element opening grammar shared by the desktop format readers. */
 export const XML_ELEMENT_OPENING = String.raw`<[${NAME_START}][${NAME_START}${NAME_MORE}]*(?=[ \t\r\n]|/?>)`;
 const XML_OPENING = new RegExp(
   `^(?:<\\?xml\\b|<!DOCTYPE\\b|${XML_ELEMENT_OPENING})`,
   "u",
 );
 
-/** Whether text begins with a possible XML declaration, DOCTYPE or start tag. */
 export const opensLikeXml = (source: string): boolean =>
   XML_OPENING.test(source);
 
-/** XML 1.0's `PubidChar` but the apostrophe, which only a double-quoted literal may hold. */
 const PUBID = String.raw`\n\r a-zA-Z0-9\-()+,./:=?;!*#@$_%`;
 const SPACE = String.raw`[ \t\r\n]`;
 
-/**
- * A DOCTYPE without an internal subset, as XML 1.0's `doctypedecl` spells it
- * between `<!DOCTYPE` and `>`: a name, then optionally `SYSTEM` and a literal,
- * or `PUBLIC` and a public identifier and a literal.
- */
 const EXTERNAL_DOCTYPE = new RegExp(
   `^${SPACE}+[${NAME_START}][${NAME_START}${NAME_MORE}]*` +
     `(?:${SPACE}+(?:SYSTEM|PUBLIC${SPACE}+(?:"[${PUBID}']*"|'[${PUBID}]*'))` +
@@ -258,11 +229,6 @@ const EXTERNAL_DOCTYPE = new RegExp(
   "u",
 );
 
-/**
- * Which DOCTYPE a document may have: any, none, or with `external` one
- * without an internal subset, so the document declares no entity. Neither
- * parser reads an external DTD.
- */
 type DoctypePolicy = "allow" | "reject" | "external";
 
 const NAMESPACE_WELL_FORMEDNESS_MESSAGES = [
@@ -277,26 +243,13 @@ const NAMESPACE_WELL_FORMEDNESS_MESSAGES = [
   "duplicate attribute: {",
 ] as const;
 
-/**
- * Whether namespace well-formedness errors refuse a document. Readers are
- * lenient; a caller that must agree with a namespace-strict parser elsewhere,
- * such as an exported evaluator, selects "strict".
- */
 export type XmlNamespacePolicy = "lenient" | "strict";
 
-/** A saxes report that only namespace resolution, not XML 1.0, refuses. */
 const isNamespaceWellFormednessError = (cause: Error): boolean =>
   NAMESPACE_WELL_FORMEDNESS_MESSAGES.some((message) =>
     cause.message.includes(message),
   );
 
-/**
- * Read XML syntax as a stream, throwing at the first error; it holds only the
- * open elements. Saxes reads a DOCTYPE without checking it, so the policy
- * checks one it admits without an internal subset against XML's grammar.
- * Element depth is refused here, before a listener or a later format guard
- * sees the over-deep start tag.
- */
 const checkXmlSyntax = (
   source: string,
   doctype: DoctypePolicy,
@@ -309,9 +262,6 @@ const checkXmlSyntax = (
     defaultXMLVersion: "1.0",
     forceXMLVersion: true,
   });
-  // saxes keeps one handler per event and silently overwrites the previous
-  // one. The depth guard owns opentagstart and closetag, then runs every
-  // handler a caller sets.
   let depth = 0;
   const openHandlers: ((tag: SaxesStartTagNS) => void)[] = [];
   const closeHandlers: ((...args: readonly unknown[]) => void)[] = [];
@@ -389,11 +339,6 @@ const checkXmlSyntax = (
   syntax.write(source).close();
 };
 
-/**
- * Whether XML passes the syntax check `parseXmlDocument` makes, without
- * building a document. An internal subset's syntax needs the DOM parser, so
- * the policy must refuse one.
- */
 export const isWellFormedXml = (
   source: string,
   policy: {
@@ -416,19 +361,12 @@ export const isWellFormedXml = (
   }
 };
 
-/** An element as `xmlElementRanges` offers it: its namespace and local name, and an attribute's value by namespace and local name. */
 export interface XmlElementFacts {
   readonly uri: string;
   readonly local: string;
   readonly attribute: (uri: string, local: string) => string | undefined;
 }
 
-/**
- * The source ranges of the elements `select` picks, from the `<` of the start
- * tag to the `>` that ends the element, outermost first and none inside
- * another picked one; read with the syntax check `parseXmlDocument` makes, so
- * text in a comment, CDATA or an attribute is never an element.
- */
 export const xmlElementRanges = (
   source: string,
   select: (element: XmlElementFacts) => boolean,
@@ -442,7 +380,6 @@ export const xmlElementRanges = (
   let selectedDepth = 0;
   try {
     checkXmlSyntax(source, policy.doctype, (syntax) => {
-      // Saxes reports the opening after reading the name and one character past it.
       syntax.on("opentagstart", () => {
         if (selectedDepth > 0) selectedDepth += 1;
         else start = source.lastIndexOf("<", syntax.position - 1);
@@ -465,14 +402,12 @@ export const xmlElementRanges = (
         if (selectedDepth === 0) ranges.push({ start, end: syntax.position });
       });
     });
-    // Outermost matches close in source order.
     return ok(ranges);
   } catch (cause: unknown) {
     return err(xmlFailure(cause));
   }
 };
 
-/** Inclusive source ranges of attribute quotes, parsed without reading a DTD. */
 export const xmlAttributeQuoteRanges = (
   source: string,
 ): Result<
@@ -520,10 +455,6 @@ interface XmlNodeLimitFailure {
   readonly required: number;
 }
 
-/**
- * Validate an XML document that disallows a DOCTYPE and count its projected
- * nodes in the same stream. Honor the node ceiling before allocating a DOM.
- */
 export const parseXmlDocumentWithinNodeLimit = (
   source: string,
   policy: {
@@ -540,12 +471,10 @@ export const parseXmlDocumentWithinNodeLimit = (
   };
   try {
     checkXmlSyntax(source, "allow", (syntax) => {
-      // A counting failure unrelated to XML syntax must keep its own cause.
       syntax.on("error", (cause) => {
         throw notWellFormed(cause);
       });
       syntax.on("doctype", () => {
-        // The node ceiling can be reached even after a DOCTYPE was seen.
         doctypeSeen = true;
       });
       syntax.on("opentagstart", count);
@@ -571,7 +500,6 @@ export const parseXmlDocumentWithinNodeLimit = (
     : err(failure);
 };
 
-/** One boundary owns strict XML syntax, under a DOCTYPE policy, and the source-located DOM projection. */
 export const parseXmlDocument = (
   source: string,
   policy: {
@@ -600,9 +528,6 @@ const buildXmlDocument = (
   lineEndings: XmlLineEndings,
 ): Result<Document, XmlParseFailure> => {
   try {
-    // Saxes owns well-formedness outside DTDs. The DOM parser additionally
-    // checks DTD syntax and builds source-located nodes; its advisory warnings
-    // (including literal U+FFFD) are not byte-decoding or syntax failures.
     return ok(
       new DOMParser({
         normalizeLineEndings:
@@ -617,22 +542,15 @@ const buildXmlDocument = (
   }
 };
 
-/** A DOCTYPE's name and external identifiers, null where it gives none. */
 export interface DeclaredDocumentType {
   readonly name: string;
   readonly publicId: string | null;
   readonly systemId: string | null;
 }
 
-/** A quoted literal's value; the DOM keeps the quotes, and holds "" where there is no literal. */
 const literalValue = (literal: string): string | null =>
   literal === "" ? null : literal.slice(1, -1);
 
-/**
- * The document's DOCTYPE as declared, or undefined without one. The public
- * identifier is normalized as XML matches it, and as expat reports it: each
- * run of spaces and line breaks becomes one space, and the ends are trimmed.
- */
 export const declaredDocumentType = (
   document: Document,
 ): DeclaredDocumentType | undefined => {

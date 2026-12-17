@@ -101,7 +101,9 @@ it("preserves a non-Error ZIP failure without classifying the package as malform
 });
 
 it("reads identity, license, repository, dependency groups and folder roles", async () => {
-  const bytes = await nugetNupkgFixture();
+  const bytes = await nugetNupkgFixture({
+    extraMembers: { tools: "root file", "./BUILD": "another root file" },
+  });
   const report = await parseFixtureReport(bytes);
   expect(report.identity).toEqual({
     id: "Demo.Package",
@@ -152,6 +154,8 @@ it("reads identity, license, repository, dependency groups and folder roles", as
       ["[Content_Types].xml", "opc"],
       ["_rels/.rels", "opc"],
       ["Demo.Package.nuspec", "nuspec"],
+      ["tools", "unknown"],
+      ["./BUILD", "unknown"],
       ["lib/net8.0/Demo.dll", "lib"],
       ["runtimes/win-x64/native/demo.dll", "runtimes"],
     ]),
@@ -363,6 +367,9 @@ it("stops ZIP enumeration at the entry budget and reports the declared total", a
 it("reports cancellation during a member read with the caller's reason", async () => {
   const bytes = await nugetNupkgFixture();
   const controller = new AbortController();
+  controller.signal.addEventListener("abort", (event) => {
+    event.stopImmediatePropagation();
+  });
   const reason = { source: "caller-request", operation: "cancel" };
   const original = ZipReader.prototype.getEntriesGenerator;
   const enumeration = vi
@@ -454,7 +461,6 @@ it.each(["before a visible row", "at enumeration completion"] as const)(
 );
 
 it("keeps the ZIP directory failure when cancellation reuses that error", async () => {
-  // A local header signature without a central directory is not a valid ZIP.
   const bytes = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
   const controller = new AbortController();
   const original = ZipReader.prototype.getEntriesGenerator;
@@ -496,7 +502,6 @@ const largeRelsFixture = () =>
 it.each([
   { phase: "declared size", required: 4096, reads: 0, appended: [] },
   { phase: "decoder initialization", required: 4096, reads: 1, appended: [] },
-  // The chunk path stops at the first excess; the member total is unknown.
   {
     phase: "each decoder chunk",
     required: undefined,
@@ -527,8 +532,6 @@ it.each([
                 writer.init === undefined
               )
                 throw new Error("Expected the bounded metadata writer");
-              // The ZIP codec normally enforces its own size. Offer two chunks
-              // directly to REA's writer to exercise its independent charge.
               await writer.init(768);
               await writer.writeUint8Array(new Uint8Array(768));
               await writer.writeUint8Array(new Uint8Array(512));
@@ -939,8 +942,6 @@ it("follows no relationships when two members normalize to _rels/.rels", async (
 
 it("reports unknown coverage when the central directory leaves bytes unaccounted", async () => {
   const packed = Buffer.from(await nugetNupkgFixture());
-  // Splice opaque bytes in front of the central directory and move the
-  // end-of-central-directory offset past them, as an omitted local entry would.
   const eocd = packed.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   const directory = packed.readUInt32LE(eocd + 16);
   const hidden = Buffer.alloc(64, 0x41);

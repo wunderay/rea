@@ -16,15 +16,6 @@ import {
 } from "../config/mcpToolsListPageBudget.js";
 import { measureMcpResultWithinBudget } from "./toolResultEncoding.js";
 
-/**
- * By default the complete catalog is returned in one tools/list response.
- * `REA_MCP_TOOLS_LIST_PAGE_BYTES` selects a smaller page budget, covering
- * the whole serialized JSON-RPC response, for a client that caps one SSE
- * event (FastMCP's default is 1,048,576 bytes, #9093); only catalogs larger
- * than the selected budget page.
- */
-
-/** Opaque tools/list cursor: an offset into one snapshot of the catalog. */
 type ToolListCursor = {
   readonly v: 1;
   readonly offset: number;
@@ -56,11 +47,6 @@ const decodeToolListCursor = (raw: string): ToolListCursor | undefined => {
   }
 };
 
-/**
- * Snapshot identity for one advertised catalog. The digest covers each tool's
- * full definition, including its schema, so a schema change invalidates a
- * cursor even when the tool name is unchanged.
- */
 const toolListDigest = (tools: readonly unknown[]): string =>
   digestCanonicalValue(tools, "tools/list");
 
@@ -77,7 +63,6 @@ const toolsListCursorError = (
 const advertisedToolName = (tool: unknown): string =>
   isRecord(tool) && typeof tool.name === "string" ? tool.name : "unknown";
 
-/** One tool still exceeds the page budget, so tools/list cannot return it. */
 const toolsListPageBudgetError = (
   message: JSONRPCResultResponse,
   budget: McpToolsListPageBudget,
@@ -122,7 +107,6 @@ const pageToolsListMessage = (
     },
   }) as JSONRPCMessage;
 
-/** Drop trailing tools until the assembled page measures within budget. */
 const verifiedPage = (
   message: JSONRPCResultResponse,
   tools: readonly unknown[],
@@ -151,8 +135,6 @@ const verifiedPage = (
     );
   }
   if (!measureMcpResultWithinBudget(paged, budget.bytes).ok) {
-    // A resumed listing's remaining tools may still fit as one final page
-    // without a cursor even when the first tool plus a cursor does not.
     const finalPage = pageToolsListMessage(
       message,
       tools.slice(offset),
@@ -169,7 +151,6 @@ const verifiedPage = (
   return paged;
 };
 
-/** Greedily fill one page from the offset, keeping at least one tool. */
 const pageFromOffset = (
   message: JSONRPCResultResponse,
   tools: readonly unknown[],
@@ -195,13 +176,6 @@ const pageFromOffset = (
   return verifiedPage(message, tools, offset, end, digest, budget);
 };
 
-/**
- * Page one tools/list result per the MCP cursor contract. A missing cursor
- * returns the whole catalog when it fits, exactly as before. A cursor
- * resumes from its offset against the same catalog snapshot; a catalog
- * change or an out-of-range cursor is an invalid-params error so the client
- * restarts the listing instead of receiving a silently wrong page.
- */
 export const paginateToolsList = (
   message: JSONRPCMessage,
   cursor: string | undefined,
@@ -214,6 +188,11 @@ export const paginateToolsList = (
   )
     return message;
   const tools = message.result.tools as readonly unknown[];
+  if (
+    cursor === undefined &&
+    measureMcpResultWithinBudget(message, budget.bytes).ok
+  )
+    return message;
   const digest = toolListDigest(tools);
   let offset = 0;
   if (cursor !== undefined) {
@@ -235,7 +214,7 @@ export const paginateToolsList = (
       );
     offset = parsed.offset;
   }
-  if (offset === 0) {
+  if (cursor !== undefined && offset === 0) {
     const fits = measureMcpResultWithinBudget(message, budget.bytes);
     if (fits.ok) return message;
   }

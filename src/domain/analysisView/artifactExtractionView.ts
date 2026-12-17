@@ -28,18 +28,15 @@ export const EXTRACT_ARTIFACT_OPERATION = "extract_artifact" as const;
 
 type Extracted = ArtifactExtractionResult["artifacts"][number];
 
-/** Rows of a collection that a summary samples before counting the rest. */
 const SUMMARY_SAMPLE = 16;
 
 const count = z.int().nonnegative();
 
 const page = analysisViewPageFields("artifact-extraction");
 
-/** Fields of one written file that a page may select. */
 export const extractedArtifactFieldSchema =
   artifactExtractionResultSchema.shape.artifacts.element.keyof();
 
-/** One page of a retained extraction's written files or its other lists. */
 export const artifactExtractionViewRequestSchema = z.discriminatedUnion(
   "collection",
   [
@@ -80,7 +77,6 @@ const sampled = <Item extends z.ZodType>(item: Item, description: string) =>
 
 const resultShape = artifactExtractionResultSchema.shape;
 
-/** The extraction's identity, verification and counts in place of its lists. */
 export const artifactExtractionSummarySchema = z.strictObject({
   effective_limits: resultShape.effective_limits,
   manifest: resultShape.manifest,
@@ -112,12 +108,10 @@ export const artifactExtractionSummarySchema = z.strictObject({
   ),
 });
 
-/** One written file with its position in the complete extraction. */
 export const extractedArtifactRowSchema = resultShape.artifacts.element
   .partial()
   .extend({ index: count });
 
-/** A leading sample bounded by count; the collection pages the rest. */
 const sample = <Item>(items: readonly Item[]) => {
   const kept = [...boundedList(items, SUMMARY_SAMPLE).items];
   return { items: kept, omitted: items.length - kept.length };
@@ -159,7 +153,6 @@ const summarize = (
   };
 };
 
-/** Exact selectors intersect; an empty selector matches nothing. */
 const artifactMatcher = (
   view: Extract<ExtractionView, { collection: "artifacts" }>,
 ) => {
@@ -174,7 +167,6 @@ const artifactMatcher = (
     (globs === undefined || globs.some((glob) => glob(row.relative_path)));
 };
 
-/** One byte-bounded page of the selected collection. */
 const collectionPage = (
   extraction: ArtifactExtractionResult,
   view: ExtractionView,
@@ -207,7 +199,6 @@ const collectionPage = (
   );
 };
 
-/** Project a retained extraction's summary or one page of its lists. */
 export const projectArtifactExtractionView = createReportProjector(
   artifactExtractionResultSchema,
   ["summary", "artifact-extraction"],

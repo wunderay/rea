@@ -102,7 +102,6 @@ const connect = async (
   });
   const client = new Client(
     { name: "deferred-runtime-boundary", version: "1" },
-    // Compile output validators for the tools a test calls, not the catalog.
     { versionNegotiation: { mode }, jsonSchemaValidator: schemaValidation },
   );
   onTestFinished(async () => {
@@ -137,7 +136,6 @@ it.each([
     expect(new Set(initial.tools.map(({ name }) => name))).toEqual(
       new Set([...HOT_TOOL_NAMES, "discover_tools"]),
     );
-    // The default full profile and compact advertise output schemas.
     expect(
       initial.tools.every((tool) =>
         environment.REA_MCP_OUTPUT_SCHEMA_PROFILE === "off"
@@ -155,7 +153,6 @@ it.each([
         );
       validatedToolSchemas.add(signature);
     }
-    // Discovery is not recorded; the launcher advertises its compact schema.
     const discovery = initial.tools.find(
       ({ name }) => name === "discover_tools",
     );
@@ -188,7 +185,6 @@ it.each([
       );
     }
     const call = async (name: string, args: Record<string, unknown>) => {
-      // Without a listed output schema, call with the listed definition.
       if (environment.REA_MCP_OUTPUT_SCHEMA_PROFILE !== "compact") {
         const definition = (await client.listTools()).tools.find(
           (tool) => tool.name === name,
@@ -342,7 +338,6 @@ it.each([
     expect(await loadedModules()).toEqual(
       new Set(eager ? ["entrypoint", ...analysisModules] : ["entrypoint"]),
     );
-    // Keep output-off coverage too, using this connection's named definition.
     const toolDefinition = discovery.tools.find(
       ({ name }) => name === "list_unknowns",
     );
@@ -452,8 +447,6 @@ it.each([
     }: {
       outputSchema?: unknown;
     }) => tool;
-    // Compact output schemas come from the recorded catalog. The rest of
-    // each tool's wire definition must match the deferred off-profile listing.
     if (mode === "legacy") {
       const eager = await connect(mode, {
         REA_MCP_OUTPUT_SCHEMA_PROFILE: "compact",
@@ -474,7 +467,6 @@ it.each([
       expect(
         before.tools.filter(({ outputSchema }) => outputSchema !== undefined),
       ).toEqual([]);
-    // The default full profile serves the recorded complete output schemas.
     else
       expect(
         before.tools.map(({ name, outputSchema }) => [name, outputSchema]),
@@ -504,8 +496,6 @@ it.each([
           prompt,
       ),
     );
-    // Discovery is checked in full above. Validate each called tool's actual
-    // schema without compiling unrelated outputs in every fresh SDK client.
     const results = await Promise.all([
       artifactMcpCall(client, { name: "list_unknowns", arguments: {} }),
       artifactMcpCall(client, {
@@ -674,7 +664,6 @@ console.log(JSON.stringify({ result, output, closeCalls, unregistrations }));
 type DeferredPublisher = Parameters<McpServe>[0];
 const legacyContext = { era: "legacy" } as const;
 
-/** Drive the compiled runtime and recorded catalog with a controlled transport. */
 const deferredLifecycle = async (
   serve: (
     publish: DeferredPublisher,
@@ -1007,8 +996,6 @@ const copyCompiledPackage = async (prefix: string): Promise<string> => {
   await cp(resolve("dist"), join(directory, "dist"), { recursive: true });
   await mkdir(join(directory, "scripts/lib"), { recursive: true });
   await cp(resolve("scripts/rea.mjs"), join(directory, "scripts/rea.mjs"));
-  // Copy the helpers selected by the package, so this fixture exercises the
-  // same launcher files that an installation receives.
   const manifest = JSON.parse(await readFile("package.json", "utf8")) as {
     files: string[];
   };
@@ -1086,7 +1073,6 @@ it.each([
     await mkdir(join(directory, "dist"));
     await mkdir(join(directory, "scripts"));
     await cp(resolve("scripts/record-mcp-catalog.mjs"), script);
-    // Fault injection tests recorder ownership, not provider or SDK behavior.
     const close = (owner: string) => `async () => {
       const { appendFileSync } = await import("node:fs");
       appendFileSync(${JSON.stringify(log)}, JSON.stringify(${JSON.stringify(owner)}) + "\\n");
@@ -1102,8 +1088,6 @@ it.each([
       "/dist/logger.js": "export const silentLogger = {};",
       "/dist/contracts/promptContracts.js":
         "export const PROMPT_CONTRACTS = [];",
-      // The recorder derives Evidence-input names from these contracts. This
-      // fault injection has no tools, so the derived list stays empty.
       "/dist/contracts/toolContracts.js": "export const TOOL_CONTRACTS = [];",
       "/dist/domain/evidenceInputContract.js":
         "export const getEvidenceInputContract = () => ({ hasEvidenceReferenceAlternative: false });",
@@ -1162,9 +1146,6 @@ registerHooks({
         .map((line): unknown => JSON.parse(line))
         .sort(),
     ).toEqual(
-      // A successful listing also records compact and full output schemas,
-      // each owning another server and client. A producer failure stops
-      // before that.
       (producerFails
         ? ["client", "server", "session"]
         : [
@@ -1345,8 +1326,6 @@ it("distinguishes an exhausted production discovery page from an unmatched query
     next_step: expect.stringContaining("Call the returned tool"),
   });
   const before = await client.listTools();
-  // Each newly visible page publishes one event. Wait for both before
-  // probing pages that must leave the catalog alone.
   await expect.poll(() => changed).toBe(2);
   for (const offset of [total, total + 1]) {
     const page = await discover({ query: "inspect", offset, limit: 1 });

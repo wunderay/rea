@@ -243,7 +243,6 @@ describe("Kimi Code input-schema profile selection", () => {
     });
     await writeFile(client.configPath, stored);
 
-    // The full profile starts, so setup keeps the caller's selection.
     expect(
       (await configureClientConfiguration(client, {}, command)).status,
     ).toBe("configured");
@@ -442,8 +441,6 @@ describe("Kimi Code transport validation", () => {
       state: "aligned",
       command,
     });
-    // The explicit selector already chooses stdio, so setup keeps it and
-    // has nothing to rewrite.
     expect(await configureClientConfiguration(client, {}, command)).toEqual({
       status: "unchanged",
     });

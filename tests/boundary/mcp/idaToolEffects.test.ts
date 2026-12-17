@@ -9,7 +9,6 @@ import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { createIdaTarget, RecordingIdaMcp } from "../../fixtures/idaMcp.js";
 import { createTestMcp } from "../../support/mcp/mcpFixture.js";
 
-/** Native GUI decompilation changes the active view; legacy assembly reads do too. */
 const ATTACHED_IDA_UI = ["procedure_pseudo_code", "analyze_function"] as const;
 const ATTACHED_IDA_READS = [
   ...ATTACHED_IDA_UI,
@@ -111,8 +110,6 @@ it("advertises attached IDA UI and network effects in SDK and session discovery"
     );
     expect(ida).toBeDefined();
 
-    // The legacy 1.4 profile's assembly reads navigate the GUI, so discovery
-    // that spans every IDA profile reports the UI change for them too.
     for (const name of ["procedure_assembly", "read_function_instructions"]) {
       const availability = status.tool_availability.groups.find(({ names }) =>
         names.includes(name),

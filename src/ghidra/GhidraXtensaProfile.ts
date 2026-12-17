@@ -3,8 +3,8 @@ import type {
   XtensaAbiDeclaration,
   XtensaLiteralDeclaration,
 } from "../domain/binaryTargetTypes.js";
+import type { JsonValue } from "../domain/jsonValue.js";
 
-/** Ends every warning, so agents know what the image was verified against and how Ghidra decodes it anyway. */
 const OPENED_ANYWAY =
   "REA opens the image anyway, and Ghidra decodes every L32R literal as PC-relative under the windowed or call0 ABI. Results are verified only for images whose .xtensa.info declares PC-relative literals (USE_ABSOLUTE_LITERALS=0) and the windowed (ABI=0) or call0 (ABI=1) ABI; check literal values and calls against the disassembly.";
 
@@ -13,10 +13,6 @@ const warning = (reason: string): string => `${reason} ${OPENED_ANYWAY}`;
 const NO_SECTION =
   "This Xtensa ELF has no .xtensa.info section, so it does not declare its literal addressing or ABI. GNU as writes this section and GNU ld keeps it in the linked file; another toolchain or a later edit can leave it out. REA does not assume PC-relative literals without it.";
 
-/**
- * Ghidra's `xtensaMain.sinc` computes every L32R address from the
- * instruction's own address (`srel_oex_sh2`) and never reads `LITBASE`.
- */
 const literalsWarning = (
   literals: XtensaLiteralDeclaration | undefined,
 ): string | null => {
@@ -65,29 +61,72 @@ const abiWarning = (abi: XtensaAbiDeclaration | undefined): string | null => {
   }
 };
 
-/**
- * Ghidra's generic Xtensa language decodes what PC-relative L32R literals
- * under either ABI declare; other or missing declarations open with a
- * warning. Ghidra's default Xtensa prototype lists a8-a11, not a12-a15, as
- * preserved across a call; the call0 ABI preserves a12-a15 and not a8-a11.
- */
 export const ghidraXtensaLimitations = (
   target: BinaryTarget,
-): readonly string[] => {
-  if (target.kind !== "executable" || target.architecture !== "xtensa")
-    return [];
-  const declarations = [
-    literalsWarning(target.xtensa.literals),
-    abiWarning(target.xtensa.abi),
-  ].filter((reason): reason is string => reason !== null);
-  return [
-    // Both declarations come from one section; report a shared cause once.
-    ...new Set(declarations),
-    ...(target.xtensa.abi?.status === "declared" &&
-    target.xtensa.abi.abi === "call0"
-      ? [
-          "Call0 ABI (ABI=1 in .xtensa.info): instructions decode the same as in windowed code, but Ghidra's default Xtensa calling convention does not match call0. It assumes that a8-a11 keep their values across a call, which call0 does not guarantee, and it does not assume that a12-a15 keep theirs, which call0 does guarantee. REA has not verified data flow across calls in call0 code; check values that cross a call against the disassembly.",
-        ]
-      : []),
-  ];
-};
+): readonly string[] =>
+  target.kind !== "executable" || target.architecture !== "xtensa"
+    ? []
+    : [
+        ...new Set(
+          [
+            literalsWarning(target.xtensa.literals),
+            abiWarning(target.xtensa.abi),
+          ].filter((reason): reason is string => reason !== null),
+        ),
+      ];
+
+export const GHIDRA_XTENSA_CALL0_PROTOTYPE = "call0-prototype-v1";
+
+export const isGhidraXtensaCall0Target = (target: BinaryTarget): boolean =>
+  target.kind === "executable" &&
+  target.architecture === "xtensa" &&
+  target.xtensa.abi?.status === "declared" &&
+  target.xtensa.abi.abi === "call0";
+
+export const ghidraXtensaProfileParameters = (
+  target: BinaryTarget,
+): Readonly<Record<string, JsonValue>> =>
+  isGhidraXtensaCall0Target(target)
+    ? { xtensa_calling_convention: GHIDRA_XTENSA_CALL0_PROTOTYPE }
+    : {};
+
+export interface GhidraXtensaCall0Report {
+  readonly policy: typeof GHIDRA_XTENSA_CALL0_PROTOTYPE;
+  readonly functions: number;
+  readonly definitions: number;
+}
+
+export const ghidraXtensaCall0Failure = (
+  expected: boolean,
+  report: GhidraXtensaCall0Report | undefined,
+): string | undefined =>
+  expected === (report !== undefined)
+    ? undefined
+    : expected
+      ? `The Ghidra session did not report the committed Xtensa calling-convention policy ${GHIDRA_XTENSA_CALL0_PROTOTYPE}.`
+      : "The Ghidra session reported an Xtensa calling-convention policy that the profile did not commit.";
+
+export const ghidraXtensaCall0Limitations = (
+  expected: boolean,
+  report?: GhidraXtensaCall0Report,
+): readonly string[] =>
+  expected
+    ? [
+        "Call0 ABI (ABI=1 in .xtensa.info): after auto-analysis on the initial import, REA assigns Ghidra's __call0 prototype to every function, including external functions (thunks follow their targets), and to every function definition, based on the file's declaration. New callback definitions without an explicit convention inherit this policy. Checkpoint restoration preserves recorded conventions and caller edits. With __call0, Ghidra assumes that a12-a15 keep their values across a call and that a8-a11 may change, as call0 specifies. Ghidra's default Xtensa prototype assumes that a8-a11 keep theirs and does not assume it for a12-a15.",
+        "Some calls still use Ghidra's default prototype. Measured by REA: a call to an address where the program has no function, such as an ESP8266 mask-ROM routine outside the image; in REA's fixture the value kept in a12 was correct, but the pseudocode copied it to a variable before the call. Derived from Ghidra's sources, not reproduced by REA: a call through an untyped function pointer also uses the default prototype; at these calls, pseudocode can reuse a value in a8-a11 that the callee changed; and parameters and stack frames that auto-analysis inferred before REA assigned __call0 can reflect the default prototype. Check values held in a8-a15 across such calls, and inferred parameters, against the disassembly.",
+        ...(report === undefined
+          ? []
+          : [
+              `Call0 prototype outcome: REA assigned __call0 to ${report.functions} functions (external functions included; thunks follow their targets) and ${report.definitions} function definitions.`,
+            ]),
+      ]
+    : [];
+
+export const ghidraXtensaExistingProjectLimitations = (
+  target: BinaryTarget,
+): readonly string[] =>
+  isGhidraXtensaCall0Target(target)
+    ? [
+        "Call0 ABI (ABI=1 in .xtensa.info): this session reads an existing Ghidra project (REA_GHIDRA_PROJECT_PATH) read-only, so REA did not assign Ghidra's __call0 prototype and has not checked each function's prototype. Ghidra's default Xtensa prototype assumes that a8-a11 keep their values across a call and does not assume it for a12-a15, while call0 keeps a12-a15 and lets the callee change a8-a11. Check values held in a8-a15 across a call against the disassembly, or unset REA_GHIDRA_PROJECT_PATH to analyze a fresh import, where REA assigns __call0.",
+      ]
+    : [];

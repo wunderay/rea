@@ -8,12 +8,6 @@ import { createApplicationMcpHarness } from "../../tests/fixtures/applicationMcp
 import { createTestTempDirectory } from "../../tests/fixtures/temporaryDirectory.js";
 import { parseMcpToolError } from "../../tests/fixtures/mcpToolError.js";
 
-/**
- * Issue #8453 is about the delivered MCP error, not only the reader's result. A
- * malformed Evidence file with 125,000 invalid `limitations` values keeps its
- * typed file error and path through inspect_analysis_view, with every
- * validator issue that fits the default response projected.
- */
 it("delivers file validation issues up to the response through inspect_analysis_view", async () => {
   const root = await createTestTempDirectory("rea-mcp-bounded-issues-");
   const source = analysisViewCaptureEvidence();

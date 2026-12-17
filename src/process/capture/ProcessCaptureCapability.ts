@@ -11,19 +11,23 @@ export type ProcessCaptureCapability =
       readonly reason: string;
     };
 
-/** Explain why process capture cannot claim owned-process cleanup on a host. */
-export const processCaptureOwnershipUnavailableReason = (
+const processCaptureHostUnavailableReason = (
   platform: NodeJS.Platform,
-): string | undefined =>
-  platform === "win32"
-    ? "Windows PTY process capture is unavailable because this adapter does not yet verify descendant cleanup. Use Linux (including WSL for Linux commands) or macOS. Reinstalling the PTY backend does not enable native Windows capture."
-    : undefined;
+  _readRuntimeReport?: () => object,
+): string | undefined => {
+  if (platform === "win32")
+    return "Windows PTY process capture is unavailable because this adapter does not yet verify descendant cleanup. Use Linux (including WSL for Linux commands) or macOS. Reinstalling the PTY backend does not enable native Windows capture.";
+  return undefined;
+};
 
-/** Refuse captures and dry runs with the same host ownership diagnostic. */
-export const processCaptureOwnershipRefusal = (
+export const processCaptureHostRefusal = (
   platform: NodeJS.Platform,
+  readRuntimeReport?: () => object,
 ): AnalysisCapabilityUnavailableError | undefined => {
-  const reason = processCaptureOwnershipUnavailableReason(platform);
+  const reason = processCaptureHostUnavailableReason(
+    platform,
+    readRuntimeReport,
+  );
   if (reason === undefined) return undefined;
   return new AnalysisCapabilityUnavailableError(
     "rea-process",
@@ -33,14 +37,13 @@ export const processCaptureOwnershipRefusal = (
   );
 };
 
-/** Dependencies that make the native PTY probe's host boundary testable. */
 export interface ProcessCaptureProbeOptions {
   readonly platform?: NodeJS.Platform;
+  readonly readRuntimeReport?: () => object;
   readonly loadPty?: () => Promise<typeof import("@lydell/node-pty")>;
   readonly prepareOwnershipInspector?: () => Promise<void>;
 }
 
-/** Probe the native PTY seam and explain loader failures at their source. */
 const processCaptureProbeFailureReason = (cause: unknown): string => {
   const error = cause instanceof Error ? cause : new Error(String(cause));
   const code = "code" in error ? String(error.code) : "";
@@ -62,17 +65,19 @@ const processCaptureProbeFailureReason = (cause: unknown): string => {
   return `the native PTY probe failed (${diagnostic}); check the reported operating-system or process-startup error and reinstall REA for this host with optional dependencies enabled if the native binary is missing`;
 };
 
-/** Probe the actual native PTY seam instead of inferring support from the OS name. */
 export const probeProcessCaptureCapability = async (
   options: ProcessCaptureProbeOptions = {},
 ): Promise<ProcessCaptureCapability> => {
   const platform = options.platform ?? HOST_PLATFORM.platform;
-  const ownershipReason = processCaptureOwnershipUnavailableReason(platform);
-  if (ownershipReason !== undefined)
+  const unavailableReason = processCaptureHostUnavailableReason(
+    platform,
+    options.readRuntimeReport,
+  );
+  if (unavailableReason !== undefined)
     return {
       available: false,
       backend: "node-pty",
-      reason: ownershipReason,
+      reason: unavailableReason,
     };
   if (platform === "darwin") {
     try {
@@ -94,17 +99,13 @@ export const probeProcessCaptureCapability = async (
     const { spawn } = await (
       options.loadPty ?? (() => import("@lydell/node-pty"))
     )();
-    const terminal = spawn(
-      platform === "win32" ? "cmd.exe" : "/bin/sh",
-      platform === "win32" ? ["/c", "exit", "0"] : ["-c", "exit 0"],
-      {
-        cwd: tmpdir(),
-        env: { HOME: tmpdir(), TERM: "xterm-256color" },
-        cols: 80,
-        rows: 24,
-        name: "xterm-256color",
-      },
-    );
+    const terminal = spawn("/bin/sh", ["-c", "exit 0"], {
+      cwd: tmpdir(),
+      env: { HOME: tmpdir(), TERM: "xterm-256color" },
+      cols: 80,
+      rows: 24,
+      name: "xterm-256color",
+    });
     await new Promise<void>((resolveExit) =>
       terminal.onExit(() => resolveExit()),
     );

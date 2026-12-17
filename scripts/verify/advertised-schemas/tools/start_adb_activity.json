@@ -1,9 +1,9 @@
 {
   "schemas": {
-    "input compact": "5dcd84c87e77a7fd",
-    "input full": "5dcd84c87e77a7fd",
+    "input compact": "05c7e1f0120ff793",
+    "input full": "05c7e1f0120ff793",
     "output compact": "21f78854a410ab7b",
-    "output full": "e22f7cab53f45269"
+    "output full": "f73b2c766cb0655c"
   },
   "patterns": {
     "input": [
@@ -11,7 +11,7 @@
       "^[A-Za-z][\\-.0-9A-Z_a-z]*$",
       "^[\\-.0-9A-Z_a-z]+$",
       "^[\\-.0-9A-Z_a-z]+/[$\\-.0-9A-Z_a-z]+$",
-      "^[^\\x00\\x09-\\x0d \"']+$",
+      "^[^\\x00\\x09-\\x0d \"']+(?: +[^\\x00\\x09-\\x0d \"']+)*$",
       "^[^\\x00\\x09-\\x0d ]+$",
       "^[^\\x00]*$"
     ],

@@ -1,3 +1,4 @@
+import { addAbortListener } from "node:events";
 import { HOST_PLATFORM } from "../platform/HostPlatform.js";
 import {
   analysisErrorWithCleanupDependencies,
@@ -36,6 +37,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { AnalysisError } from "../domain/analysisErrorBase.js";
+import { fixedAllowanceOptions } from "../domain/fixedAllowanceRemediation.js";
 import type {
   AnalysisLimit,
   AnalysisSettingsReader,
@@ -120,8 +122,6 @@ const acknowledgementSchema = z.object({
 });
 const MAX_DESCRIPTOR_BYTES = 64 * 1024;
 const REQUEST_TIMEOUT_MS = 25_000;
-// Discovery stays at the historical 16 MiB descriptor budget. It does not
-// follow REA_BRIDGE_MAX_REQUEST_BYTES.
 const DISCOVERY_CANDIDATE_BUDGET_BYTES = 16 * 1024 * 1024;
 const MAX_DESCRIPTOR_CANDIDATES =
   DISCOVERY_CANDIDATE_BUDGET_BYTES / MAX_DESCRIPTOR_BYTES;
@@ -139,8 +139,6 @@ const serializeRequest = (
     ...request,
     session_id: descriptor.session_id,
   } as JsonValue;
-  // Worst-case JSON expansion (\u00XX) can exceed Node's string ceiling
-  // before an after-the-fact byte check. Measure within the budget first.
   const measured = jsonValueByteLength(requestValue, limit.maximumBytes);
   if (measured > limit.maximumBytes)
     throw bridgeRequestOversizeError(
@@ -171,7 +169,6 @@ const serverChallengeSchema = z.object({
   proof: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
-/** Nonce from a hello whose proof shows this descriptor's bridge is the peer. */
 const authenticatedServerNonce = (
   descriptor: { readonly session_id: string; readonly token: string },
   clientNonce: string,
@@ -248,16 +245,13 @@ export interface CutterBridgeExecution {
   readonly requestId: string;
   readonly output: unknown;
   readonly currentFile: string | null;
-  /** Generation the bridge reported after the command; null when it did not. */
   readonly documentGeneration: number | null;
   readonly identityStatus: "partial";
   readonly cutterVersion: string | null;
   readonly executionState: CutterBridgeExecutionState;
   readonly error: string | null;
   readonly message: string | null;
-  /** Whether output was omitted; null when the bridge did not declare it. */
   readonly outputTruncated: boolean | null;
-  /** The transport limit whose ceiling omitted the response, when one did. */
   readonly outputLimit?: AnalysisLimit;
   readonly completionToken?: string;
 }
@@ -280,11 +274,9 @@ interface WindowsCutterDescriptorReader {
 interface CutterBridgeClientOptions {
   readonly platform?: NodeJS.Platform;
   readonly windowsPrivateReader?: WindowsCutterDescriptorReader;
-  /** Accepted runtime overrides. The operation snapshot wins when one is bound. */
   readonly read?: AnalysisSettingsReader;
 }
 
-/** Discovers and communicates with REA Python bridge plugins in live Cutter processes. */
 export class CutterBridgeClient {
   readonly #launchRequestBytes: BridgeMaxRequestBytes | undefined;
   readonly #launchRequestError: ConfigurationError | undefined;
@@ -344,7 +336,6 @@ export class CutterBridgeClient {
     );
   }
 
-  /** Ceiling for this call. A bound operation keeps the value it accepted. */
   #requestLimit(): BridgeMaxRequestBytes {
     const snapshot = currentAnalysisOperationSnapshot();
     const override =
@@ -399,9 +390,6 @@ export class CutterBridgeClient {
         const advertised =
           descriptor.max_request_bytes ?? DEFAULT_BRIDGE_MAX_REQUEST_BYTES;
         if (advertised !== this.#requestLimit().maximumBytes) {
-          // A crashed process can leave the previous ceiling on disk. Count
-          // the mismatch only after the hello proves a live authenticated
-          // bridge. The probe does not send a status request.
           if (await this.#liveAuthenticatedBridge(descriptor, signal))
             mismatches.push(advertised);
           return undefined;
@@ -436,8 +424,6 @@ export class CutterBridgeClient {
             document_generation:
               status.data.document_generation ?? descriptor.document_generation,
             current_file:
-              // Null is an observed unknown path. Only a missing field may
-              // fall back to the descriptor, and never beside a newer generation.
               status.data.current_file === undefined
                 ? descriptor.current_file
                 : status.data.current_file,
@@ -556,16 +542,12 @@ export class CutterBridgeClient {
           requestId,
           output: null,
           currentFile: descriptor.current_file,
-          // No reply was read, so the generation after the command is unknown.
           documentGeneration: null,
           identityStatus: "partial",
           cutterVersion: descriptor.cutter_version,
           executionState: "unknown",
           error: "transport-response-missing",
           message: `${cause.message}; the command may have completed; do not retry automatically`,
-          // The carried limit is the framed response ceiling: the command was
-          // sent and its discarded response is omitted output. Any other
-          // missing reply leaves truncation unknown.
           outputTruncated: cause.limit === undefined ? null : true,
           ...(cause.limit?.limit === undefined
             ? {}
@@ -590,8 +572,6 @@ export class CutterBridgeClient {
           ...(completionToken === undefined ? {} : { completionToken }),
         };
       const response = parsed.data;
-      // Completion is a declaration, never inferred from `ok` alone: a reply
-      // that omits `execution_state` leaves the command's completion unknown.
       const executionState: CutterBridgeExecutionState = response.ok
         ? response.execution_state === "complete"
           ? "complete"
@@ -637,23 +617,18 @@ export class CutterBridgeClient {
           response.current_file === undefined
             ? descriptor.current_file
             : response.current_file,
-        // An undeclared generation or truncation stays unknown: the command
-        // may have changed the document, and an omitted flag is not "false".
         documentGeneration: response.document_generation ?? null,
         identityStatus: "partial",
         cutterVersion: response.cutter_version ?? descriptor.cutter_version,
         executionState,
         error: response.ok ? null : (response.error ?? "cutter-command-failed"),
         message: response.message ?? null,
-        // A command that never started produced no output to omit.
         outputTruncated:
           response.output_truncated ??
           (executionState === "not_started" ? false : null),
         ...(completionToken === undefined ? {} : { completionToken }),
       };
     } catch (cause) {
-      // Sent command failures already became an unknown execution above.
-      // A transport failure escaping here precedes command admission.
       if (!(cause instanceof CutterBridgeRequestFailure)) throw cause;
       if (cause.cancellation !== undefined)
         throw cancelledBy(
@@ -669,7 +644,6 @@ export class CutterBridgeClient {
     }
   }
 
-  /** Confirm completion by exact receipt or authenticated connection watermark. */
   async confirmCommandCompletion(
     sessionId: string,
     requestId: string,
@@ -818,14 +792,23 @@ export class CutterBridgeClient {
       throw new AnalysisResourceConstraintError(
         "cutter_command",
         "transport",
-        `Cutter descriptor discovery exceeded its candidate budget of ${String(MAX_DESCRIPTOR_CANDIDATES)} descriptors; no command was sent. This release has no runtime override.`,
+        `Cutter descriptor discovery exceeded its candidate budget of ${String(MAX_DESCRIPTOR_CANDIDATES)} descriptors; no command was sent.`,
         {
           max_descriptor_candidates: MAX_DESCRIPTOR_CANDIDATES,
           bridge_directory: this.#directory,
         },
         {
           requestSent: false,
-          remediationAction: `Reduce the number of Cutter bridge descriptors in the bridge directory. This budget of ${String(MAX_DESCRIPTOR_CANDIDATES)} descriptors has no runtime override. Descriptor files above ${String(MAX_DESCRIPTOR_BYTES)} bytes are skipped, and at most ${String(DISCOVERY_CONCURRENCY)} descriptors are probed at once; those caps also have no runtime override.`,
+          ...fixedAllowanceOptions(
+            "The Cutter descriptor discovery allowance",
+            "count",
+            {
+              limit: MAX_DESCRIPTOR_CANDIDATES,
+              unit: "descriptors",
+              narrowing:
+                "Reduce the number of candidates in the configured Cutter bridge directory while keeping the selected session's descriptor.",
+            },
+          ),
         },
       );
     if (loaded.error !== undefined)
@@ -882,7 +865,6 @@ export class CutterBridgeClient {
     } & (
       | {
           readonly error?: undefined;
-          /** Filename-matching candidates that could not be read as a descriptor. */
           readonly unreadable: number;
         }
       | {
@@ -1052,10 +1034,6 @@ export class CutterBridgeClient {
     };
   }
 
-  /**
-   * Hello only. A matching server proof means this descriptor is a live
-   * authenticated bridge. The socket closes before any status or command.
-   */
   #liveAuthenticatedBridge(
     descriptor: z.infer<typeof descriptorSchema>,
     signal: AbortSignal | undefined,
@@ -1076,7 +1054,7 @@ export class CutterBridgeClient {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        signal?.removeEventListener("abort", onAbort);
+        subscription?.[Symbol.dispose]();
         connection.destroy();
         if (outcome.ok) resolve(outcome.live);
         else reject(outcome.cause);
@@ -1085,6 +1063,7 @@ export class CutterBridgeClient {
         () => settle({ ok: true, live: false }),
         REQUEST_TIMEOUT_MS,
       );
+      let subscription: Disposable | undefined;
       const onAbort = (): void => {
         settle({
           ok: false,
@@ -1094,7 +1073,7 @@ export class CutterBridgeClient {
           ),
         });
       };
-      signal?.addEventListener("abort", onAbort, { once: true });
+      subscription = signal && addAbortListener(signal, onAbort);
       if (signal?.aborted) {
         onAbort();
         return;
@@ -1156,8 +1135,7 @@ export class CutterBridgeClient {
         if (completion !== undefined) return;
         completion = complete;
         clearTimeout(timer);
-        signal?.removeEventListener("abort", onAbort);
-        // Retain this request until its owned socket has actually closed.
+        subscription?.[Symbol.dispose]();
         connection.destroy();
       };
       const rejectRequest = (
@@ -1180,12 +1158,13 @@ export class CutterBridgeClient {
           `Cutter bridge request timed out after ${String(REQUEST_TIMEOUT_MS)} ms (deadlineExpired). This release has no runtime override`,
         );
       }, REQUEST_TIMEOUT_MS);
+      let subscription: Disposable | undefined;
       const onAbort = (): void => {
         rejectRequest("Cutter bridge request was cancelled", {
           reason: signal?.reason,
         });
       };
-      signal?.addEventListener("abort", onAbort, { once: true });
+      subscription = signal && addAbortListener(signal, onAbort);
       if (signal?.aborted) onAbort();
       connection.once("connect", () => {
         if (completion !== undefined) return;
@@ -1217,7 +1196,6 @@ export class CutterBridgeClient {
               );
               return true;
             }
-            // One decoded payload. The wire pages and outer JSON string are gone.
             const expected = cutterBridgeMac(descriptor.token, [
               `rea-cutter-response-v2:${descriptor.session_id}:${clientNonce}:${serverNonce}:`,
               frame.response,
@@ -1232,9 +1210,6 @@ export class CutterBridgeClient {
           });
         } catch (cause) {
           if (cause instanceof AnalysisResourceConstraintError) {
-            // The command is already on the UI thread. Keep the unknown
-            // execution so cleanup waits for its receipt, and carry the
-            // ceiling diagnostic in that result.
             if (requestSent) rejectRequest(cause.reason, undefined, cause);
             else finish(() => reject(cause));
             return;

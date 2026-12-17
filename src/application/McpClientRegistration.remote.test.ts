@@ -42,7 +42,7 @@ const registeredEntry = async (
 
 /** Each client's documented remote entry; see the remote profile's source. */
 const NATIVE_REMOTE_ENTRIES: Record<
-  Exclude<McpRegistrationClientId, "claude-desktop">,
+  Exclude<McpRegistrationClientId, "claude-desktop" | "muse-code">,
   Record<string, unknown>
 > = {
   antigravity: { serverUrl: url },
@@ -113,7 +113,22 @@ it("covers every catalog client with a remote writer or a refusal", () => {
     Object.keys(MCP_REGISTRATION_CLIENTS)
       .filter((id) => !Object.hasOwn(NATIVE_REMOTE_ENTRIES, id))
       .sort(),
-  ).toEqual(["claude-desktop"]);
+  ).toEqual(["claude-desktop", "muse-code"]);
+});
+
+it("refuses Muse Code remote registration without writing its settings", async () => {
+  const original =
+    '{"schema_version":1,"mcpServers":{"peer":{"command":"peer"}}}';
+  const { path } = await settingsFixture(original);
+  const result = await registerMcpClientOnHost(
+    globalClient(path, formatOf("muse-code"), "muse-code"),
+    remote,
+    undefined,
+    resources,
+  );
+  if (result.ok) throw new Error("Expected a refusal");
+  expect(result.error.message).toContain("no remote MCP server entry");
+  expect(await readFile(path, "utf8")).toBe(original);
 });
 
 it("fails Claude Desktop precisely without writing its settings", async () => {

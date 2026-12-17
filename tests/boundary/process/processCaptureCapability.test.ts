@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { probeProcessCaptureCapability } from "../../../src/process/capture/ProcessCaptureCapability.js";
+import {
+  processCaptureHostRefusal,
+  probeProcessCaptureCapability,
+} from "../../../src/process/capture/ProcessCaptureCapability.js";
 
 describe("process capture capability diagnostics", () => {
   it.each([
@@ -27,6 +30,9 @@ describe("process capture capability diagnostics", () => {
     async ({ cause, guidance }) => {
       const capability = await probeProcessCaptureCapability({
         platform: "linux",
+        readRuntimeReport: () => ({
+          header: { glibcVersionCompiler: "2.36", glibcVersionRuntime: "2.36" },
+        }),
         loadPty: async () => {
           throw cause;
         },
@@ -38,6 +44,40 @@ describe("process capture capability diagnostics", () => {
       if (capability.available) throw new Error("Expected probe failure");
       expect(capability.reason).toContain(cause.message);
       expect(capability.reason).toMatch(guidance);
+    },
+  );
+
+  it.each([
+    () => ({ header: {} }),
+    () => ({ header: { glibcVersionRuntime: "2.36" } }),
+    () => {
+      throw new Error("report unavailable");
+    },
+  ])(
+    "attempts the PTY on Linux without a glibc runtime report",
+    async (readRuntimeReport) => {
+      let loaded = false;
+      const capability = await probeProcessCaptureCapability({
+        platform: "linux",
+        readRuntimeReport,
+        loadPty: async () => {
+          loaded = true;
+          throw new Error("PTY loading reached");
+        },
+      });
+      expect(loaded).toBe(true);
+      if (capability.available) throw new Error("Expected probe failure");
+      expect(capability.reason).toContain("PTY loading reached");
+      expect(
+        processCaptureHostRefusal("linux", readRuntimeReport),
+      ).toBeUndefined();
+    },
+  );
+
+  it.each(["freebsd", "openbsd", "sunos", "aix"] as const)(
+    "does not refuse process capture on %s before loading a PTY",
+    (platform) => {
+      expect(processCaptureHostRefusal(platform)).toBeUndefined();
     },
   );
 

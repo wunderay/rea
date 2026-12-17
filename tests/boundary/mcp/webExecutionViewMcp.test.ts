@@ -20,7 +20,6 @@ afterAll(() => {
   selectAnalysisViewPageBytesForTesting();
 });
 
-/** The fixture page, with script-a's source padded to `padding` characters. */
 const connect = async (padding: number) => {
   const sourceA = runtimeSourceA + " ".repeat(padding);
   const browser = await startRuntimeBrowser({
@@ -35,7 +34,6 @@ const connect = async (padding: number) => {
     serverOptions: {
       webRuntime: new WebRuntimeService(new CdpWebRuntimeProvider()),
     },
-    // These cases cover the budget's choice for an omitted detail.
     testDelivery: "budgeted",
   });
   const { call } = await listedEvidenceCaller(client);
@@ -138,8 +136,6 @@ it("summarizes a large execution observation and pages functions and source text
   const pages = [executed, sources, text, requestPage].map((evidence) =>
     webExecutionPageViewResultSchema.parse(evidence.normalized_result),
   );
-  // The fixture observed no requests. Give that collection a nonempty control
-  // so swapping its rows exercises the item schema.
   const requestRow = {
     request_id: "request-1",
     url: "https://example.invalid/script.js",

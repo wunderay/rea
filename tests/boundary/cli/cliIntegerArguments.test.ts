@@ -25,10 +25,6 @@ const NON_INTEGER_TEXT = [
 ];
 const NON_INTEGER_OPTION_TEXT = [...NON_INTEGER_TEXT, "-0"];
 
-/**
- * Hex, octal, binary, exponent and integral decimal-fraction spellings that
- * the CLI reads again; the field still owns integrality and range.
- */
 const EARLIER_SPELLINGS = new Set([
   "0x1",
   "0b1",
@@ -40,7 +36,6 @@ const EARLIER_SPELLINGS = new Set([
   "1e2",
 ]);
 
-/** A readable 256-byte file, so only option parsing can refuse the request. */
 const entropySample = async (): Promise<string> => {
   const path = join(
     await createTestTempDirectory("rea-entropy-options-"),
@@ -63,7 +58,6 @@ const expectCliValidationError = (result: CliResult, field: string): void => {
   });
 };
 
-/** The field reports no error, so the spelling was admitted. */
 const expectNoFieldError = (result: CliResult, field: string): void => {
   const parsed = JSON.parse(result.stdout) as {
     fieldErrors?: readonly { path?: unknown }[];
@@ -74,7 +68,6 @@ const expectNoFieldError = (result: CliResult, field: string): void => {
   ).toBe(false);
 };
 
-/** Refuse spellings that stay invalid and admit the earlier spellings. */
 const integerSpellings = (
   values: readonly string[],
   subject: string,
@@ -97,7 +90,6 @@ const integerSpellings = (
 };
 
 describe("CLI integer arguments", () => {
-  // Run independent processes before retaining the shared validation worker.
   integerSpellings(
     NON_INTEGER_OPTION_TEXT,
     "an Android method overload index",
@@ -242,9 +234,6 @@ describe("CLI integer arguments", () => {
 });
 
 describe("byte-entropy window options", () => {
-  // The options share one parser, so one takes every spelling. "0x10" is a
-  // valid length and "0x100" a valid block size again; "384" is decimal but
-  // not a power of two.
   for (const [flag, field, values] of [
     ["--offset", "offset", NON_INTEGER_OPTION_TEXT],
     ["--length", "length", ["0x10"]],
@@ -298,8 +287,6 @@ describe("byte-entropy window options", () => {
 });
 
 describe("pyc and BEAM limit options", () => {
-  // One option takes every spelling. Each sibling takes one earlier spelling
-  // that is read again within the field's bounds.
   for (const [command, flag, field, values] of [
     ["inspect-python-pyc", "--max-depth", "maxDepth", NON_INTEGER_OPTION_TEXT],
     ["inspect-python-pyc", "--max-file-bytes", "maxFileBytes", ["0x10"]],
@@ -343,7 +330,6 @@ describe("pyc and BEAM limit options", () => {
       arguments: [command, "/nonexistent/missing-artifact", flag, "--json"],
     });
 
-    // The limit is admitted; the missing file is refused afterwards.
     expect(result.exitCode).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({
       code: "invalid_request",
@@ -353,8 +339,6 @@ describe("pyc and BEAM limit options", () => {
 });
 
 describe("artifact decimal options", () => {
-  // Same admission as byte-entropy windows. One option takes every spelling;
-  // siblings in artifactCommands.ts take one earlier spelling each.
   for (const [command, flag, field, values] of [
     ["inspect-keyed-archive", "--offset", "offset", NON_INTEGER_OPTION_TEXT],
     ["inspect-keyed-archive", "--limit", "limit", ["", "0x10", "1e2"]],

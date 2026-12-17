@@ -62,11 +62,9 @@ const reconstructionInput = <Source extends z.ZodType>(source: Source) =>
     static_members: source,
   });
 
-/** Complete semantic reconstruction input with its original source record. */
 export const managedReconstructionImportInputSchema =
   reconstructionInput(evidenceSchema);
 
-/** Public reconstruction request accepts records inline or by exact retained identity. */
 export const managedReconstructionImportRequestSchema =
   reconstructionInput(evidenceInputSchema);
 
@@ -143,19 +141,54 @@ type StaticObservation =
 const countLines = (text: string): number =>
   text.length === 0 ? 0 : text.split(/\r\n|\r|\n/u).length;
 
-const findObservedMethod = (
-  members: ManagedMemberInspection,
+interface LockMismatch {
+  readonly field: "token" | "signature_sha256" | "normalized_il_sha256";
+  readonly message: string;
+}
+
+const lockMismatch = (
+  observed: Member,
   candidate: ManagedReconstructionMethodInput,
-): Member | undefined =>
-  members.methods.find(
-    (item) =>
-      item.token === candidate.token &&
-      item.signature.raw_sha256 === candidate.signature_sha256 &&
-      item.body.status === "present" &&
-      item.body.normalized_il_sha256 !== null &&
-      candidate.normalized_il_sha256 !== null &&
-      item.body.normalized_il_sha256 === candidate.normalized_il_sha256,
+): LockMismatch | undefined => {
+  const { token } = candidate;
+  if (observed.signature.raw_sha256 !== candidate.signature_sha256)
+    return {
+      field: "signature_sha256",
+      message: `Reconstruction method lock ${token} does not match the static managed member: signature_sha256 differs from the observed ${observed.signature.raw_sha256}.`,
+    };
+  const observedIl = observed.body.normalized_il_sha256;
+  if (observed.body.status !== "present" || observedIl === null)
+    return {
+      field: "normalized_il_sha256",
+      message: `Reconstruction method lock ${token} does not match the static managed member: its body is ${observed.body.status} without a normalized IL identity.`,
+    };
+  if (candidate.normalized_il_sha256 !== observedIl)
+    return {
+      field: "normalized_il_sha256",
+      message: `Reconstruction method lock ${token} does not match the static managed member: normalized_il_sha256 differs from the observed ${observedIl}.`,
+    };
+  return undefined;
+};
+
+const matchObservedMethod = (
+  methodsByToken: ReadonlyMap<string, readonly Member[]>,
+  candidate: ManagedReconstructionMethodInput,
+): Result<Member, LockMismatch> => {
+  const { token } = candidate;
+  const observed = methodsByToken.get(token) ?? [];
+  const [first] = observed;
+  if (first === undefined)
+    return err({
+      field: "token",
+      message: `Reconstruction method lock ${token} does not match a static managed member observation: no observed method has this token.`,
+    });
+  const matched = observed.find(
+    (item) => lockMismatch(item, candidate) === undefined,
   );
+  if (matched !== undefined) return ok(matched);
+  const mismatch = lockMismatch(first, candidate);
+  return mismatch === undefined ? ok(first) : err(mismatch);
+};
 
 const buildImportedMethod = (
   observed: Member,
@@ -245,7 +278,6 @@ export interface ResolvedManagedReconstructionImport {
   readonly methods: readonly ImportedMethod[];
 }
 
-/** Parse the managed member facts once, then validate every caller lock at its request path. */
 export const resolveManagedReconstructionImport = (
   input: ManagedReconstructionImportRequest,
 ): Result<
@@ -260,17 +292,29 @@ export const resolveManagedReconstructionImport = (
   );
   if (!source.ok) return source;
 
+  const locked = new Set(input.methods.map(({ token }) => token));
+  const methodsByToken = new Map<string, Member[]>();
+  for (const method of source.value.result.methods) {
+    const { token } = method;
+    if (!locked.has(token)) continue;
+    const observed = methodsByToken.get(token);
+    if (observed === undefined) methodsByToken.set(token, [method]);
+    else observed.push(method);
+  }
+
   const methods: ImportedMethod[] = [];
   for (const [index, candidate] of input.methods.entries()) {
-    const observed = findObservedMethod(source.value.result, candidate);
-    if (observed === undefined) {
-      const message = `Reconstruction method lock ${candidate.token} does not match a static managed member observation`;
+    const observed = matchObservedMethod(methodsByToken, candidate);
+    if (!observed.ok)
       return err(
         new AnalysisInputError("import_managed_reconstruction", {}, [
-          { path: ["methods", index], reason: "invalid_value", message },
+          {
+            path: ["methods", index, observed.error.field],
+            reason: "invalid_value",
+            message: observed.error.message,
+          },
         ]),
       );
-    }
     const textSha256 = sha256Hex(candidate.reconstruction.text);
     if (
       candidate.reconstruction.text_sha256 !== undefined &&
@@ -287,7 +331,7 @@ export const resolveManagedReconstructionImport = (
         ]),
       );
     }
-    methods.push(buildImportedMethod(observed, candidate, textSha256));
+    methods.push(buildImportedMethod(observed.value, candidate, textSha256));
   }
   return ok({
     request: input,
@@ -297,7 +341,6 @@ export const resolveManagedReconstructionImport = (
   });
 };
 
-/** Build the import solely from facts authenticated and validated by the resolver. */
 export const executeManagedReconstructionImport = (
   resolved: ResolvedManagedReconstructionImport,
 ): ManagedReconstructionImportResult => {

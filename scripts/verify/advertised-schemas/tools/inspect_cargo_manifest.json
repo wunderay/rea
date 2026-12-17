@@ -1,0 +1,22 @@
+{
+  "schemas": {
+    "input compact": "1cfc950fcf2b9aa8",
+    "input full": "1cfc950fcf2b9aa8",
+    "output compact": "21f78854a410ab7b",
+    "output full": "3ab9ee28d47c91db"
+  },
+  "patterns": {
+    "input": ["^(?:[\\x2f\\\\]|[A-Za-z]:[\\x2f\\\\])[^\\x00]*$"],
+    "output": [
+      "^0x[0-9A-Fa-f]{1,16}$",
+      "^[0-9a-f]{64}$",
+      "^[^\\x00]*$",
+      "^cargo_dependency_[0-9a-f]{64}$",
+      "^cargo_dependency_key_[0-9a-f]{64}$",
+      "^cargo_diagnostic_[0-9a-f]{64}$",
+      "^cargo_manifest_[0-9a-f]{64}$",
+      "^cargo_package_[0-9a-f]{64}$",
+      "^ev_[0-9a-f]{64}$"
+    ]
+  }
+}

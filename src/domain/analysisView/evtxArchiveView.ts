@@ -11,7 +11,6 @@ import {
   summaryViewSchema,
 } from "./analysisViewShape.js";
 
-/** Records are paged by the tool's own `offset`, so summary is the only retained view. */
 export const evtxArchiveCompleteDeliveryShape = completeDelivery();
 export const evtxArchiveSummaryDeliveryShape =
   summaryDelivery(summaryViewSchema);
@@ -23,10 +22,6 @@ export const evtxArchiveSummarySchema = evtxArchiveSchema.pick({
   summary: true,
   source_coverage: true,
 });
-/**
- * Evidence saved before records were paged lists every record and has no
- * `page`; read it as one complete page.
- */
 export const storedEvtxArchiveSchema = z.preprocess((value) => {
   if (
     typeof value !== "object" ||
@@ -51,7 +46,6 @@ export const storedEvtxArchiveSchema = z.preprocess((value) => {
   };
 }, evtxArchiveSchema);
 
-/** Project retained format facts; the complete collection stays in the parent. */
 export const projectEvtxArchiveView = createSummaryReportProjector(
   storedEvtxArchiveSchema,
   "EvtxArchive Evidence supports the summary view; retrieve the parent Evidence for the complete inventory.",
@@ -66,6 +60,6 @@ export const projectEvtxArchiveView = createSummaryReportProjector(
         source_coverage: report.source_coverage,
       }),
       limitations: boundedViewLimitations(parent, report.limitations),
-      unknowns: ["Event XML and payload values are not decoded."],
+      unknowns: ["Event templates and binary payloads are not decoded."],
     }),
 );

@@ -600,8 +600,6 @@ it.each([
         sha256: createHash("sha256").update(bytes).digest("hex"),
         bytes: bytes.byteLength,
       });
-      // `PublishWebScripts` falls back to an isolated path on this class, so the
-      // type is part of the contract and not only the message.
       if (kind === "reserved name character")
         await expect(writing).rejects.toBeInstanceOf(
           DestinationPathUnrepresentableFailure,
@@ -624,10 +622,8 @@ it.each([
   "a.b.c",
   "naïve.txt",
   "CONIN$notes.txt",
-  // Device names stay accepted: Node creates them as ordinary files.
   "drivers/aux.c",
   "docs/CON",
-  // Node writes these literally through \\?\ paths.
   "dir/name.",
   "dir/space ",
   "dotted./file.txt",

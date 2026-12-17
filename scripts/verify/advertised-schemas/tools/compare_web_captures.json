@@ -3,7 +3,7 @@
     "input compact": "0ea9df187d3a9141",
     "input full": "0ea9df187d3a9141",
     "output compact": "21f78854a410ab7b",
-    "output full": "0a2f12537602e1d2"
+    "output full": "7f655f5f5f10f218"
   },
   "patterns": {
     "input": ["^ev_[0-9a-f]{64}$"],

@@ -85,7 +85,6 @@ describe("enhanced MCP relationship limitations", () => {
         limitations: [limitation],
       },
     });
-    // The node does not repeat what its coverage already states.
     const root = (
       graph.structuredContent as {
         normalized_result: { graph: Record<string, object[]> };
@@ -689,7 +688,6 @@ describe("enhanced MCP batch answers without pseudocode", () => {
     const evidence = contract.outputSchema.parse(result.structuredContent);
     expect(evidence.normalized_result).toMatchObject({
       items: [
-        // Successful text keeps its own observation's caveats (#8350).
         {
           address: "0x1",
           status: "ok",
@@ -702,7 +700,6 @@ describe("enhanced MCP batch answers without pseudocode", () => {
           reason: "no_pseudocode",
           limitations: answers["0x2"]?.limitations,
         },
-        // An unclassified absence has no invented reason or retry policy.
         {
           address: "0x3",
           status: "unavailable",
@@ -742,8 +739,6 @@ describe("enhanced MCP batch answers without pseudocode", () => {
     const { items } = batchDecompileResultSchema.parse(
       evidence.normalized_result,
     );
-    // A caveat-free null and a typed provider failure carry no item caveats;
-    // the batch Evidence aggregates every observation's.
     for (const index of [2, 5])
       expect(items[index]).not.toHaveProperty("limitations");
     expect(evidence.limitations).toEqual(
