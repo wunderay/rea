@@ -12,6 +12,7 @@ import {
   type FileTargetSelection,
 } from "./targetIdentity.js";
 
+import { evidenceBundleFormat } from "./evidenceFormat.js";
 import {
   analysisProfileSchema,
   analysisProfilesEqual,
@@ -272,14 +273,24 @@ const snapshotFileHeaderSchema = z.object({
   evidence_bundle: z.unknown(),
 });
 
+/** Recovery for a snapshot whose cached results predate this release's Evidence format. */
+export const STALE_ANALYSIS_SNAPSHOT_GUIDANCE =
+  "Snapshots cache one release's results and are not converted: open the binary without snapshot_path, then save a new snapshot.";
+
 /**
  * The bundle is validated on its own, so locate its schema issues within the
- * snapshot document, as entry issues are.
+ * snapshot document, as entry issues are. A bundle in an earlier Evidence
+ * format marks the whole snapshot as a stale cache: converting its Evidence
+ * would change the IDs its entries name.
  */
 const parseSnapshotBundle = <Bundle>(
   value: unknown,
   parse: (value: unknown) => Bundle,
 ): Bundle => {
+  if (evidenceBundleFormat(value)?.kind === "earlier")
+    throw new TypeError(
+      `This analysis snapshot was saved by an earlier REA release. ${STALE_ANALYSIS_SNAPSHOT_GUIDANCE}`,
+    );
   try {
     return parse(value);
   } catch (cause: unknown) {

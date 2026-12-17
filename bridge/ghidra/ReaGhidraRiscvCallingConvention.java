@@ -433,14 +433,13 @@ public final class ReaGhidraRiscvCallingConvention extends GhidraScript {
     pair.add(FloatDataType.dataType);
     pair.add(FloatDataType.dataType);
     VariableStorage[] storage =
-        model.getStorageLocations(
+        storageLocations(
+            model,
             currentProgram,
             new DataType[] {
               DoubleDataType.dataType, FloatDataType.dataType, DoubleDataType.dataType,
               IntegerDataType.dataType, pair, Float16DataType.dataType
-            },
-            false,
-            false);
+            });
     VariableStorage quad = storage[storage.length - 1];
     if (quad.size() != currentProgram.getDefaultPointerSize() || quad.getRegister() == null)
       throw new IllegalStateException(
@@ -453,14 +452,13 @@ public final class ReaGhidraRiscvCallingConvention extends GhidraScript {
       tagged.add(IntegerDataType.dataType);
       List<String> placed = new ArrayList<>();
       for (VariableStorage item :
-          model.getStorageLocations(
-              currentProgram,
-              new DataType[] {
+          storageLocations(
+            model,
+            currentProgram,
+            new DataType[] {
                 tagged, FloatDataType.dataType, DoubleDataType.dataType, pair, tagged,
                 IntegerDataType.dataType, FloatDataType.dataType
-              },
-              false,
-              false))
+              }))
         placed.add(item.toString());
       List<String> expected =
           List.of("a0:4,fa0:4", "fa0:4", "a1:4,a0:4", "fa2:4,fa1:4", "a2:4,fa3:4", "a3:4", "fa4:4");
@@ -599,11 +597,10 @@ public final class ReaGhidraRiscvCallingConvention extends GhidraScript {
   /** The storage the prototype gives one value of this type as a first argument or return. */
   private Kind modelKind(PrototypeModel model, DataType type, boolean returned) {
     VariableStorage[] storage =
-        model.getStorageLocations(
+        storageLocations(
+            model,
             currentProgram,
-            returned ? new DataType[] {type} : new DataType[] {VoidDataType.dataType, type},
-            false,
-            false);
+            returned ? new DataType[] {type} : new DataType[] {VoidDataType.dataType, type});
     VariableStorage item = storage[returned ? 0 : 1];
     if (item.isForcedIndirect()) return Kind.REFERENCE;
     int floats = 0;
@@ -902,6 +899,43 @@ public final class ReaGhidraRiscvCallingConvention extends GhidraScript {
           throw new IllegalStateException(
               "REA RISC-V storage still uses " + register.getName() + " for " + owner);
       }
+    }
+  }
+
+  /**
+   * Ghidra 12.2 added {@code getStorageLocations(Program, DataType[], boolean, boolean)} and
+   * deprecated the three-argument form, which is all 12.1.x has. Every caller here passes
+   * {@code isVarArgs = false}, which is exactly what the three-argument form computes, so pick
+   * whichever form this Ghidra provides at run time. Reflection keeps the bridge compiling on
+   * both releases without a deprecation warning.
+   */
+  private static VariableStorage[] storageLocations(
+      PrototypeModel model, Program program, DataType[] types) {
+    try {
+      try {
+        return (VariableStorage[])
+            PrototypeModel.class
+                .getMethod(
+                    "getStorageLocations",
+                    Program.class,
+                    DataType[].class,
+                    boolean.class,
+                    boolean.class)
+                .invoke(model, program, types, false, false);
+      } catch (NoSuchMethodException older) {
+        return (VariableStorage[])
+            PrototypeModel.class
+                .getMethod("getStorageLocations", Program.class, DataType[].class, boolean.class)
+                .invoke(model, program, types, false);
+      }
+    } catch (java.lang.reflect.InvocationTargetException failed) {
+      Throwable cause = failed.getCause();
+      if (cause instanceof RuntimeException runtime) throw runtime;
+      if (cause instanceof Error error) throw error;
+      throw new IllegalStateException("PrototypeModel.getStorageLocations failed", cause);
+    } catch (ReflectiveOperationException missing) {
+      throw new IllegalStateException(
+          "This Ghidra has no PrototypeModel.getStorageLocations form REA supports", missing);
     }
   }
 }

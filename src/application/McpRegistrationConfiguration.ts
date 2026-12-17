@@ -1,5 +1,5 @@
 import { ConfigurationError } from "../domain/configurationErrors.js";
-import type { ClientRegistrationCommand } from "../domain/clientRegistrationCommand.js";
+import type { ClientRegistrationConnection } from "../domain/clientRegistrationCommand.js";
 import { errorMessage } from "../kernel/errorMessage.js";
 import { PRODUCT_IDENTITY } from "../identity.js";
 import { err, ok, type Result } from "../domain/result.js";
@@ -25,6 +25,7 @@ import {
   readClientConfigurationFiles,
   readEffectiveClientRegistrationConfiguration,
   type ClientConfigurationFileError,
+  type ClientConfigurationSource,
   type ProjectConfigurationReadOptions,
   inlineCaution,
 } from "./ClientConfigurationFiles.js";
@@ -32,6 +33,11 @@ import { replaceClientRegistrationLauncher } from "./ClientRegistration.js";
 import { readClientPolicyBlock } from "./GeminiClientSettings.js";
 import { readOpenCodePolicyBlock } from "./OpenCodePolicy.js";
 import { admitClientStdioConnection } from "./ClientRegistrationConnection.js";
+import {
+  admitClientRemoteConnection,
+  foreignRemoteAuthentication,
+  replaceClientRegistrationRemote,
+} from "./ClientRegistrationRemote.js";
 import type { McpRegistrationClient } from "./McpRegistrationCatalog.js";
 import { readRegularFileTextSnapshot } from "../process/RegularFileRead.js";
 
@@ -97,7 +103,7 @@ const registrationDocumentFailure = (
 export const prepareRegistration = async (
   path: string,
   client: McpRegistrationClient,
-  launcher: ClientRegistrationCommand,
+  launcher: ClientRegistrationConnection,
   platform: NodeJS.Platform,
   launcherEnvironment: Readonly<NodeJS.ProcessEnv> = process.env,
 ) => {
@@ -141,14 +147,30 @@ export const prepareRegistration = async (
     layers.slice(0, targetIndex),
     platform,
   );
-  const desired = replaceClientRegistrationLauncher(
-    { dialect: parsed.dialect, profile: client.registrationProfile },
-    [launcher.command, ...launcher.args],
-    clientServerForEdit(parsed, PRODUCT_IDENTITY.mcpServerKey),
+  const registrationTarget = {
+    dialect: parsed.dialect,
+    profile: client.registrationProfile,
+  };
+  const previous = clientServerForEdit(parsed, PRODUCT_IDENTITY.mcpServerKey);
+  const inheritedServer =
     inherited === undefined
       ? undefined
-      : effectiveClientServer(inherited, PRODUCT_IDENTITY.mcpServerKey),
-  );
+      : effectiveClientServer(inherited, PRODUCT_IDENTITY.mcpServerKey);
+  const desired =
+    launcher.transport === "http"
+      ? replaceClientRegistrationRemote(
+          registrationTarget,
+          launcher.url,
+          previous,
+          inheritedServer,
+          client.displayName,
+        )
+      : replaceClientRegistrationLauncher(
+          registrationTarget,
+          [launcher.command, ...launcher.args],
+          previous,
+          inheritedServer,
+        );
   if (!desired.ok) return desired;
   // The client's own settings policy can exclude or override this entry.
   if (client.setupClient !== undefined) {
@@ -206,6 +228,15 @@ export const prepareRegistration = async (
   if (!effective.ok) return configurationLayerFailure(effective.error);
   const admitted = admitEffectiveLauncher(client, effective.value, launcher);
   if (!admitted.ok) return admitted;
+  const authentication = admitRemoteAuthentication(
+    client,
+    launcher,
+    registrationTarget,
+    effective.value,
+    layers,
+    " No settings were written.",
+  );
+  if (!authentication.ok) return authentication;
   const project = await verifyProjectLauncher(
     client,
     launcher,
@@ -236,21 +267,73 @@ export const prepareRegistration = async (
   });
 };
 
-const admitEffectiveLauncher = (
+/**
+ * Refuse a remote registration when another layer contributes authentication
+ * settings that were not written for the selected URL's origin.
+ */
+const admitRemoteAuthentication = (
   client: McpRegistrationClient,
+  launcher: ClientRegistrationConnection,
+  target: Parameters<typeof foreignRemoteAuthentication>[0],
   effective: ClientConfigurationDocument | undefined,
-  launcher: ClientRegistrationCommand,
-  overridePath?: string,
+  layers: readonly ClientConfigurationSource[],
+  outcome: string,
 ): Result<void, ConfigurationError> => {
-  const admitted = admitClientStdioConnection(
+  if (launcher.transport !== "http") return ok(undefined);
+  const foreign = foreignRemoteAuthentication(
+    target,
+    launcher.url,
     effective === undefined
       ? undefined
       : effectiveClientServer(effective, PRODUCT_IDENTITY.mcpServerKey),
-    {
-      dialect: effective?.dialect ?? client.format,
-      profile: client.registrationProfile,
-    },
+    layers
+      .filter(({ sourcePath }) => sourcePath !== client.configPath)
+      .map((layer) =>
+        effectiveClientServer(layer, PRODUCT_IDENTITY.mcpServerKey),
+      ),
   );
+  return foreign.length === 0
+    ? ok(undefined)
+    : err(
+        new ConfigurationError(
+          `Another configuration layer gives the rea entry authentication settings (${foreign.join(", ")}) that were not written for this URL's origin, so the client would send them to the new server. Remove them from that layer, or register a URL on the origin they were written for.${outcome}${inlineCaution(client)}`,
+          { diagnostics: { settings_path: client.configPath } },
+        ),
+      );
+};
+
+const admitEffectiveLauncher = (
+  client: McpRegistrationClient,
+  effective: ClientConfigurationDocument | undefined,
+  launcher: ClientRegistrationConnection,
+  overridePath?: string,
+): Result<void, ConfigurationError> => {
+  const server =
+    effective === undefined
+      ? undefined
+      : effectiveClientServer(effective, PRODUCT_IDENTITY.mcpServerKey);
+  const target = {
+    dialect: effective?.dialect ?? client.format,
+    profile: client.registrationProfile,
+  };
+  const diagnostics = {
+    settings_path: client.configPath,
+    ...(overridePath === undefined ? {} : { override_path: overridePath }),
+    ...(client.inlineConfiguration === undefined
+      ? {}
+      : { inline_origin: client.inlineConfiguration.origin }),
+  };
+  const overrideMessage = (selected: string) =>
+    `A higher-priority configuration${overridePath === undefined ? "" : ` at ${overridePath}`} overrides the selected ${selected}. Update that source before registering this command.${inlineCaution(client)}`;
+  if (launcher.transport === "http")
+    return admitClientRemoteConnection(server, target, launcher.url)
+      ? ok(undefined)
+      : err(
+          new ConfigurationError(overrideMessage("remote MCP server URL"), {
+            diagnostics,
+          }),
+        );
+  const admitted = admitClientStdioConnection(server, target);
   if (
     !admitted.ok ||
     admitted.value.command !== launcher.command ||
@@ -259,19 +342,11 @@ const admitEffectiveLauncher = (
     return err(
       new ConfigurationError(
         admitted.ok
-          ? `A higher-priority configuration${overridePath === undefined ? "" : ` at ${overridePath}`} overrides the selected stdio launcher. Update that source before registering this command.${inlineCaution(client)}`
+          ? overrideMessage("stdio launcher")
           : admitted.error.cause.message,
         {
           ...(admitted.ok ? {} : { cause: admitted.error.cause }),
-          diagnostics: {
-            settings_path: client.configPath,
-            ...(overridePath === undefined
-              ? {}
-              : { override_path: overridePath }),
-            ...(client.inlineConfiguration === undefined
-              ? {}
-              : { inline_origin: client.inlineConfiguration.origin }),
-          },
+          diagnostics,
         },
       ),
     );
@@ -280,7 +355,7 @@ const admitEffectiveLauncher = (
 
 const verifyProjectLauncher = async (
   client: McpRegistrationClient,
-  launcher: ClientRegistrationCommand,
+  launcher: ClientRegistrationConnection,
   platform: NodeJS.Platform,
   transactionPath: string,
   proposed?: Pick<ProjectConfigurationReadOptions, "candidates"> & {
@@ -346,12 +421,19 @@ export const verifyEffectiveRegistration = async (
     { targetDocument: parsed.value },
   );
   if (!layers.ok) return configurationLayerFailure(layers.error);
-  const admitted = admitEffectiveLauncher(
+  const effective = mergeClientConfigurationDocuments(layers.value, platform);
+  const admitted = admitEffectiveLauncher(client, effective, launcher);
+  if (!admitted.ok) return admitted;
+  // Another layer can change between preparation and this re-read.
+  const authentication = admitRemoteAuthentication(
     client,
-    mergeClientConfigurationDocuments(layers.value, platform),
     launcher,
+    { dialect: parsed.value.dialect, profile: client.registrationProfile },
+    effective,
+    layers.value,
+    "",
   );
-  return admitted.ok
+  return authentication.ok
     ? verifyProjectLauncher(client, launcher, platform, prepared.path)
-    : admitted;
+    : authentication;
 };

@@ -6,7 +6,11 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { expect, it } from "vitest";
 import { z } from "zod";
 
-import { mcpRegistrationReportSchema } from "./contracts/mcpRegistration.js";
+import {
+  mcpRegistrationReportSchema,
+  mcpRemoteRegistrationReportSchema,
+  mcpStdioRegistrationReportSchema,
+} from "./contracts/mcpRegistration.js";
 import {
   createTestWorkspace,
   removeTestWorkspace,
@@ -132,12 +136,16 @@ const CHILD_PROGRAM = `
     const refused = [];
     for (const agents of [['cursor','goose'],['cursor','amp'],[]]) refused.push(await invoke(refusedEnvironment,agents,command,false));
     const refusedAfter = await tree(refusedEnvironment.HOME);
-    const remoteEnvironment = await environmentFor('remote-refused');
+    const remoteEnvironment = await environmentFor('remote');
     const remoteBefore = await tree(remoteEnvironment.HOME);
-    const remote = [];
-    for (const source of ['https://fixture.invalid/mcp','https://fixture-user:fixture-secret@fixture.invalid/mcp']) remote.push(await invoke(remoteEnvironment,['cursor'],source));
+    const remoteRefused = [];
+    for (const source of ['https://fixture-user:fixture-secret@fixture.invalid/mcp','https://fixture.invalid/mcp --flag']) remoteRefused.push(await invoke(remoteEnvironment,['cursor'],source));
     const remoteDidNotWrite = JSON.stringify(remoteBefore) === JSON.stringify(await tree(remoteEnvironment.HOME));
-    result = { remote,remoteDidNotWrite, schema,all,native,repeatedAll,mixed,mixedRepeat,mixedChecks,failedThenSuccess,successThenFailed,malformedRetained,runners,refused,refusalDidNotWrite:JSON.stringify(refusedBefore)===JSON.stringify(refusedAfter),ambientUnchanged:(await tree(ambient)).length===0,helperAcquisition:await exists(helperLog),expectedDefault:{command:process.execPath,args:[process.argv[1],'mcp']} };
+    const remoteUrl = 'https://fixture.invalid/mcp?team=a&b=c';
+    const remote = await invoke(remoteEnvironment,['cursor','claude-desktop'],remoteUrl);
+    const remoteRepeat = await invoke(remoteEnvironment,['cursor'],remoteUrl);
+    const remoteEntry = JSON.parse(await readFile(join(remoteEnvironment.HOME,'.cursor','mcp.json'),'utf8')).mcpServers.rea;
+    result = { remote,remoteRepeat,remoteEntry,remoteUrl,remoteRefused,remoteDidNotWrite, schema,all,native,repeatedAll,mixed,mixedRepeat,mixedChecks,failedThenSuccess,successThenFailed,malformedRetained,runners,refused,refusalDidNotWrite:JSON.stringify(refusedBefore)===JSON.stringify(refusedAfter),ambientUnchanged:(await tree(ambient)).length===0,helperAcquisition:await exists(helperLog),expectedDefault:{command:process.execPath,args:[process.argv[1],'mcp']} };
   } finally { await closeCliResources(); await preflightResources.close(); }
   console.log(JSON.stringify(result));
 `;
@@ -179,7 +187,11 @@ const observationsSchema = z.object({
   ),
   malformedRetained: z.string(),
   refused: z.array(invocationSchema),
-  remote: z.array(invocationSchema),
+  remote: invocationSchema,
+  remoteRepeat: invocationSchema,
+  remoteEntry: z.unknown(),
+  remoteUrl: z.string(),
+  remoteRefused: z.array(invocationSchema),
   remoteDidNotWrite: z.boolean(),
   refusalDidNotWrite: z.boolean(),
   ambientUnchanged: z.boolean(),
@@ -246,6 +258,8 @@ it("validates named input/output schemas against every registration report", asy
     observed.failedThenSuccess,
     observed.successThenFailed,
     ...observed.runners.map(({ invocation }) => invocation),
+    observed.remote,
+    observed.remoteRepeat,
   ])
     expect(output(invocation.document), JSON.stringify(output.errors)).toBe(
       true,
@@ -254,7 +268,7 @@ it("validates named input/output schemas against every registration report", asy
 
 it("preserves default and mixed launcher facts, metadata, backups and no-op identity", async () => {
   const observed = await getObserved();
-  const all = mcpRegistrationReportSchema.parse(observed.all.document);
+  const all = mcpStdioRegistrationReportSchema.parse(observed.all.document);
   expect(observed.all.exitCode).toBe(0);
   expect(all.ok).toBe(true);
   expect(all.clients).toHaveLength(26);
@@ -279,7 +293,7 @@ it("preserves default and mixed launcher facts, metadata, backups and no-op iden
   expect(
     repeated.clients.every((client) => client.status === "unchanged"),
   ).toBe(true);
-  const mixed = mcpRegistrationReportSchema.parse(observed.mixed.document);
+  const mixed = mcpStdioRegistrationReportSchema.parse(observed.mixed.document);
   expect(observed.mixed.exitCode).toBe(0);
   expect({ command: mixed.command, args: mixed.args }).toEqual({
     command: "/fixture/server path",
@@ -355,23 +369,46 @@ it("retains actionable failures and completed siblings in either order", async (
       expect(client.error.reason).toContain(".cursor");
 });
 
-it("refuses remote transport and project-scope escalation before writes", async () => {
+it("registers a remote URL per client and refuses credentials and trailing words before writes", async () => {
   const observed = await getObserved();
-  for (const invocation of observed.remote) {
-    expect(invocation.exitCode).toBe(1);
-    expect(invocation.document).toMatchObject({
+  const [credentials, trailing] = observed.remoteRefused;
+  for (const [invocation, code] of [
+    [credentials, "invalid_value"],
+    [trailing, "unsupported_transport"],
+  ] as const) {
+    expect(invocation?.exitCode).toBe(1);
+    expect(invocation?.document).toMatchObject({
       code: "VALIDATION_ERROR",
-      fieldErrors: [
-        expect.objectContaining({
-          code: "unsupported_transport",
-          path: "command",
-        }),
-      ],
+      fieldErrors: [expect.objectContaining({ code, path: "command" })],
     });
-    expect(JSON.stringify(invocation.document)).not.toContain("fixture-secret");
-    expect(JSON.stringify(invocation.document)).not.toContain("fixture-user");
+    expect(JSON.stringify(invocation?.document)).not.toContain(
+      "fixture-secret",
+    );
+    expect(JSON.stringify(invocation?.document)).not.toContain("fixture-user");
   }
   expect(observed.remoteDidNotWrite).toBe(true);
+  // Claude Desktop has no remote entry in its file; Cursor still succeeds.
+  expect(observed.remote.exitCode).toBe(1);
+  const remote = mcpRemoteRegistrationReportSchema.parse(
+    observed.remote.document,
+  );
+  expect(remote).toMatchObject({
+    transport: "http",
+    url: observed.remoteUrl,
+    ok: false,
+  });
+  expect(remote.clients.map(({ client, status }) => [client, status])).toEqual([
+    ["cursor", "configured"],
+    ["claude-desktop", "failed"],
+  ]);
+  const desktop = remote.clients[1];
+  if (desktop?.status !== "failed") throw new Error("Expected a refusal");
+  expect(desktop.error.reason).toContain("Connectors");
+  expect(observed.remoteEntry).toEqual({ url: observed.remoteUrl });
+  expect(
+    mcpRemoteRegistrationReportSchema.parse(observed.remoteRepeat.document)
+      .clients,
+  ).toMatchObject([{ client: "cursor", status: "unchanged" }]);
   for (const refused of observed.refused) {
     expect(refused.exitCode).toBe(1);
     expect(refused.document).toMatchObject({ code: "VALIDATION_ERROR" });
@@ -383,7 +420,7 @@ it("preserves runner launcher data without acquisition or ambient writes", async
   const observed = await getObserved();
   for (const { runner, invocation, entry } of observed.runners) {
     expect(invocation.exitCode).toBe(0);
-    const report = mcpRegistrationReportSchema.parse(invocation.document);
+    const report = mcpStdioRegistrationReportSchema.parse(invocation.document);
     expect({ command: report.command, args: report.args }).toEqual({
       command: runner,
       args: ["", "package", "--mcp"],

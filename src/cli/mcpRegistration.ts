@@ -43,8 +43,8 @@ import {
 import type { AnalysisError } from "../domain/analysisErrorBase.js";
 import { projectAnalysisError } from "../domain/analysisErrorProjection.js";
 import {
-  parseClientRegistrationCommand,
-  type ClientRegistrationCommand,
+  parseClientRegistrationConnection,
+  type ClientRegistrationConnection,
 } from "../domain/clientRegistrationCommand.js";
 import { ConfigurationError } from "../domain/configurationErrors.js";
 import { redactExplicitText } from "../domain/explicitSensitiveValues.js";
@@ -73,7 +73,7 @@ type ServeOptions = NonNullable<Parameters<CliInstance["serve"]>[1]>;
 interface RegistrationRequest {
   readonly agents: readonly string[];
   readonly global: boolean;
-  readonly launcher: ClientRegistrationCommand;
+  readonly launcher: ClientRegistrationConnection;
 }
 interface RegistrationInputIssue {
   readonly code: "invalid_value" | "unsupported_transport";
@@ -211,7 +211,7 @@ const serveRegistrationDiscovery = async (
     presentation.write(
       `${formatCommandHelp("rea mcp add", {
         description:
-          "Register exact stdio launcher arguments in selected client settings, with backups and verified publication.",
+          "Register exact stdio launcher arguments, or a remote MCP server URL, in selected client settings, with backups and verified publication.",
         options: mcpRegistrationOptionsSchema,
         alias: { command: "c" },
         hint: "No package acquisition or server execution. --no-global never writes global settings.",
@@ -264,7 +264,7 @@ const readRegistrationRequest = (
   } else {
     command = request.commandText;
   }
-  const launcher = parseClientRegistrationCommand(command);
+  const launcher = parseClientRegistrationConnection(command);
   return launcher.ok
     ? ok({
         agents: request.agents,
@@ -386,14 +386,15 @@ const clientReport = (
 const presentRegistration = async (
   outcomes: readonly McpClientRegistrationOutcome[],
   targets: readonly McpRegistrationClient[],
-  launcher: ClientRegistrationCommand,
+  launcher: ClientRegistrationConnection,
   presentation: RegistrationPresentation,
 ): Promise<void> => {
   const clients = outcomes.map(clientReport);
   const report: McpRegistrationReport = {
     name: "rea",
-    command: launcher.command,
-    args: [...launcher.args],
+    ...(launcher.transport === "http"
+      ? { transport: "http", url: launcher.url }
+      : { command: launcher.command, args: [...launcher.args] }),
     ok: clients.every(
       (client) =>
         client.status === "configured" || client.status === "unchanged",

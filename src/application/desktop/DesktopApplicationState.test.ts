@@ -14,7 +14,8 @@ import {
   primaryAnalysisError,
 } from "../../domain/analysisErrorBase.js";
 import { EvidenceFileError } from "../../domain/evidenceErrors.js";
-import { RECREATE_EVIDENCE_GUIDANCE } from "../../domain/evidenceFormat.js";
+import { asEarlierEvidenceRecord } from "../../domain/evidenceLegacy.fixture.js";
+import { readEvidence } from "../../domain/evidenceValidation.js";
 import { ArtifactResourceScope } from "../../resources/ArtifactResourceScope.js";
 import { OwnedFileHandle } from "../../filesystem/OwnedFileHandle.js";
 import { PrivateRuntimeRoot } from "../../process/PrivateRuntimeRoot.js";
@@ -206,19 +207,31 @@ it("records the complete effective view policy and refuses state without it", as
     );
 });
 
-it("refuses a capture from an earlier format revision with the recreate guidance", async () => {
+it("reads a capture saved by REA 6.x as converted current Evidence", async () => {
   const folder = await writeCaptureFolder(capture());
   const path = join(folder, "capture.json");
-  const { evidence_format: _current, ...earlier } = JSON.parse(
-    await readFile(path, "utf8"),
-  ) as Record<string, unknown>;
+  const recorded = readEvidence(JSON.parse(await readFile(path, "utf8")));
+  if (!recorded.ok) throw recorded.error;
+  const expected = await inspectDesktopApplicationState(folder, readers);
+  const earlier = asEarlierEvidenceRecord(recorded.value);
   await writeFile(path, JSON.stringify(earlier));
+  const converted = readEvidence(structuredClone(earlier));
+  if (!converted.ok) throw converted.error;
 
-  const refused = await inspectDesktopApplicationState(folder, readers);
+  const state = await inspectDesktopApplicationState(folder, readers);
 
-  expect(refused).toBeInstanceOf(Error);
-  expect(refused instanceof Error ? refused.message : "").toContain(
-    RECREATE_EVIDENCE_GUIDANCE,
+  if (state instanceof Error) throw state;
+  if (expected instanceof Error) throw expected;
+  expect(converted.value.imported_from?.evidence_id).toBe(earlier.evidence_id);
+  expect(JSON.stringify(state)).toContain(converted.value.evidence_id);
+  expect(JSON.stringify(state)).not.toContain(recorded.value.evidence_id);
+  expect(state.normalized_result).toEqual(
+    JSON.parse(
+      JSON.stringify(expected.normalized_result).replaceAll(
+        recorded.value.evidence_id,
+        converted.value.evidence_id,
+      ),
+    ),
   );
 });
 

@@ -2,8 +2,8 @@
   "schemas": {
     "input compact": "79d06f0abbf80d96",
     "input full": "79d06f0abbf80d96",
-    "output compact": "e345f0377ecbe795",
-    "output full": "d74ce3dee3928c64"
+    "output compact": "0be00a3558984565",
+    "output full": "4751dd600b4748d0"
   },
   "patterns": {
     "input": ["^[^\\x00]*$"],

@@ -134,10 +134,13 @@ cliTest(
       "--schema",
       "--json",
       "--filter-output",
-      "outputSchema.type",
+      "outputSchema.anyOf[0,2].type",
     ]);
     expect(schema.exitCode, schema.stderr).toBe(0);
-    expect(schema.json).toEqual({ outputSchema: { type: "object" } });
+    // One report shape for a local launcher and one for a remote URL.
+    expect(schema.json).toEqual({
+      outputSchema: { anyOf: [{ type: "object" }, { type: "object" }] },
+    });
     const failure = await run([
       "mcp",
       "add",

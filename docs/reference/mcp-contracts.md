@@ -117,13 +117,11 @@ Likewise, a returned text page does not establish the whole parent's length
 unless the result reports that extent or exhaustion. Paging reuses completed
 Evidence and does not establish current live state.
 
-Saved records from the pre-6.6 identity projection that omitted
-`relationship_coverage: null` from its digest remain incompatible, even when
-the serialized field is present. REA recognizes that exact previous commitment
-for its diagnostic and keeps rejecting it; the original ID and file are not
-rewritten. Recreate the observation with the current release. Re-exporting the
-old bundle cannot update its identity. A nonmatching digest that does not
-verify under that previous rule remains an ordinary integrity mismatch.
+Saved records from the pre-6.6 identity projection, which omitted
+`relationship_coverage: null` from its digest, are verified under that
+commitment and converted like other earlier-format Evidence (see
+`evidence_format` below). A digest that verifies under neither earlier
+commitment remains an ordinary integrity mismatch.
 
 Application comparison, export-shape comparison and feature tracing preserve
 the same Evidence authentication failures: an admitted source that fails
@@ -552,8 +550,8 @@ to page typed references to the exact code or data address. Select `references`
 for outgoing instruction references. Rows preserve their original indices and
 provider-reported kind and provenance. `items.state` distinguishes available,
 unavailable, and not-recorded collections; coverage is null in the latter two
-cases. The fixed 1 MiB page projection allowance leaves room for Evidence and
-MCP encoding. An oversized single row remains in the complete parent, which
+cases. The analysis-view page allowance leaves room for Evidence and MCP
+encoding (see [Analysis-view page allowance](limits-and-recovery.md#analysis-view-page-allowance)). An oversized single row remains in the complete parent, which
 can be exported. Page exhaustion describes retained rows, not discovery or
 runtime access.
 
@@ -1238,10 +1236,24 @@ Evidence bundle before referencing that imported record. Export a bundle or use
 `reset_investigation(save_path)` before ending the process if the investigation
 needs it later. Exported bundles and every Evidence record carry
 `evidence_format`, the Evidence format revision (currently `2`). Import,
-comparison and every other Evidence reader refuse a bundle or record without
-it, or with another revision, as an integrity mismatch whose recovery is to
-recreate the observations with the current release; re-exporting an earlier
-bundle does not update its format or identities. Revision 2 names the subject
+comparison and every other Evidence reader convert a bundle or record without
+it (REA 6.x) or with revision `1` when reading it. Conversion verifies the
+original Evidence ID under the commitment that release used and derives
+`subject.identity` from the earlier subject: an absent subject or a directory
+digest becomes an `unknown` identity with reason `not-observed`, a subject this
+release no longer admits becomes `unsupported-subject`, and a raw, DOL, ESP
+flash or universal Mach-O file gets `selection: null` because the earlier
+format did not record its selection. It then recomputes the ID, renames
+references to records converted with it (in `evidence_links`, parameters,
+results and residual unknowns), and adds `imported_from: { evidence_format,
+evidence_id }` (`evidence_format` is `null` for unmarked Evidence) and a
+limitation naming the original ID and any fact it could not derive. Results are
+not otherwise rewritten, so a result that lacks facts a workflow now requires
+is still refused there. A bundle or record declaring a later or malformed
+revision is refused as an integrity mismatch. Analysis snapshots are caches
+and are not converted: one holding an earlier-format bundle is refused as
+stale; open the binary without `snapshot_path`, then save a new snapshot.
+Revision 2 names the subject
 by its target identity, `subject.identity` (`kind: "file"`, `sha256`, `format`,
 `architecture` and `selection`: the raw or DOL entry point, the ESP flash
 offsets, or the universal Mach-O slice (`offset`, `size`, and the FAT

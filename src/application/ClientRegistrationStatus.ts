@@ -83,6 +83,7 @@ import {
   type ClientRegistration,
 } from "./ClientRegistration.js";
 import { admitClientStdioConnection } from "./ClientRegistrationConnection.js";
+import { clientRemoteRegistrationUrl } from "./ClientRegistrationRemote.js";
 import type { ConfigurationError } from "../domain/configurationErrors.js";
 import { errorMessage } from "../kernel/errorMessage.js";
 import { isMissingPathError } from "../filesystem/isMissingPathError.js";
@@ -537,6 +538,21 @@ export const readClientRegistrationInspections = async (
             path: configPath,
             scope: selectedScope,
           });
+        continue;
+      }
+      // A remote registration written by `rea mcp add --command <URL>` has no
+      // launcher to align; setup leaves it to the person who chose it.
+      if (
+        clientRemoteRegistrationUrl(raw, {
+          dialect: parsed.dialect,
+          profile: client.registrationProfile,
+        }) !== undefined
+      ) {
+        recordUnavailable("manual", {
+          path: launcherPath,
+          scope: launcherRegistrationScope,
+          message: `REA is registered here as a remote MCP server URL, so setup leaves this entry unchanged. To use the local REA server instead, run "rea mcp add" for this client without a URL.`,
+        });
         continue;
       }
       const effectiveClient: SetupClient =

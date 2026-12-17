@@ -4,11 +4,15 @@
 
 ### Features
 
+- Register a remote MCP server with `rea mcp add --command <URL>`, written in each client's documented native shape, with backups, refresh, `unchanged` repeats and stdio switching. URLs carrying a user name, password or a query parameter with an exact credential name such as `api_key` or `token` are refused, authentication settings are dropped when the entry moves to a different origin, and clients without a remote entry, such as Claude Desktop, fail precisely while others register.
+
 - Cluster artifact inventories from inline or retained Evidence, preserve source coverage and unresolved uniqueness, and retrieve complete results behind compact summaries. [#4589](https://github.com/morluto/rea/pull/4589). Thanks @llevel and @nikhilsaxena04.
 
 - Analyze ARMv7-A ELF32 executables with Ghidra, preserving AEABI declarations and pinned ARM/Thumb decoding through CLI, MCP and snapshots. Accept valid padded ELF section headers without allocating their full table. [#1922](https://github.com/morluto/rea/pull/1922). Thanks @BaaRai.
 
 - Prepare a relocatable Windows x64 bundle with Node, production dependencies and native controls for local CLI/MCP use without Node or npm installed on the destination. [#2136](https://github.com/morluto/rea/pull/2136). Thanks @Zhong-fan.
+
+- Read Evidence saved by REA 6.x (no `evidence_format`) and format 1 again: bundle, record and capture readers verify each record's original ID, convert it to format 2 with a derived `subject.identity`, a new ID and `imported_from` provenance, and rename references to records converted with it. Unknown subject facts stay explicit unknowns and are named in a limitation. Later formats are still refused, and analysis snapshots from earlier releases are refused as stale caches.
 
 ### Fixes
 

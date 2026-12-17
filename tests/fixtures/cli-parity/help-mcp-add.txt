@@ -1,13 +1,13 @@
 $ rea mcp add --help
 exit: 0
 --- stdout
-rea mcp add — Register exact stdio launcher arguments in selected client settings, with backups and verified publication.
+rea mcp add — Register exact stdio launcher arguments, or a remote MCP server URL, in selected client settings, with backups and verified publication.
 
 Usage: rea mcp add [options]
 
 Options:
   --agent <array>         Select client IDs or documented aliases; repeat --agent to select more than one.
-  --command, -c <string>  Stdio launcher text: space-separated words, single/double quote fragments, literal backslashes. Empty quoted arguments are preserved; NUL is rejected. HTTP(S) URL sources are unsupported; configure remote transports in client settings.
+  --command, -c <string>  Stdio launcher text: space-separated words, single/double quote fragments, literal backslashes. Empty quoted arguments are preserved; NUL is rejected. A single HTTP(S) URL registers a remote MCP server over Streamable HTTP; URLs with credentials are rejected.
   --no-global             Write only project-scoped client settings; reject selections requiring global writes.
 
 No package acquisition or server execution. --no-global never writes global settings.

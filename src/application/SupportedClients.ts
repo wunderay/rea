@@ -5,6 +5,7 @@ import type { QwenMcpPaths } from "./QwenMcpSettings.js";
 import { isEnoentError } from "./ClientConfigPath.js";
 import type {
   ClientRegistrationConnectionProfile,
+  ClientRemoteConnectionProfile,
   ClientRegistrationProfile,
 } from "./ClientRegistrationProfile.js";
 import type {
@@ -614,12 +615,13 @@ export const appDataRedirection = (
 const defineClient = <const Definition extends ClientDefinitionInput>(
   definition: Definition,
 ) => {
-  const { registrationConnection, ...metadata } = definition;
+  const { registrationConnection, remoteConnection, ...metadata } = definition;
   return {
     ...metadata,
     registrationProfile: {
       nativeClient: definition.registrationOwner ?? definition.name,
       connection: registrationConnection,
+      ...(remoteConnection === undefined ? {} : { remote: remoteConnection }),
     },
   };
 };
@@ -645,6 +647,38 @@ const cortexMcpConnection = {
     { kind: "optional-enum", field: "transport", values: ["stdio"] },
   ],
 } as const satisfies ClientRegistrationConnectionProfile;
+
+/** `{ "type": "http", "url": ... }`, the shape several clients document. */
+const httpTypeRemote = (source: string) =>
+  ({
+    kind: "http",
+    urlField: "url",
+    selectors: { type: "http" },
+    source,
+  }) as const satisfies ClientRemoteConnectionProfile;
+
+/** A bare `url` member selects the remote transport. */
+const urlRemote = (source: string) =>
+  ({
+    kind: "http",
+    urlField: "url",
+    source,
+  }) as const satisfies ClientRemoteConnectionProfile;
+
+/** Cline reads the same remote entry in its CLI and editor extensions. */
+const CLINE_REMOTE = {
+  kind: "http",
+  urlField: "url",
+  selectors: { type: "streamableHttp" },
+  source: "https://docs.cline.bot/mcp/connecting-to-a-remote-server",
+} as const satisfies ClientRemoteConnectionProfile;
+
+/** Windsurf and Devin share one file whose remote entries use `serverUrl`. */
+const CORTEX_REMOTE = {
+  kind: "http",
+  urlField: "serverUrl",
+  source: "https://docs.devin.ai/windsurf/plugins/cascade/mcp",
+} as const satisfies ClientRemoteConnectionProfile;
 
 const windsurfDiscoveryDirectory = ({ home }: ClientPathContext): string =>
   join(home, ".codeium", "windsurf");
@@ -692,6 +726,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
   defineClient({
     name: "claude_code",
     mcpAdd: { projectPaths: [".mcp.json"] },
+    remoteConnection: httpTypeRemote("https://code.claude.com/docs/en/mcp"),
     registrationConnection: typeAndUrlMcpConnection,
     displayName: "Claude Code",
     skillPath: (context: ClientPathContext) =>
@@ -704,6 +739,11 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
   defineClient({
     name: "claude_desktop",
     mcpAdd: {},
+    remoteConnection: {
+      kind: "unavailable",
+      reason:
+        "Claude Desktop does not connect to remote MCP servers from claude_desktop_config.json. Add the server URL as a custom connector in Claude Desktop instead (Customize > Connectors); no settings were written.",
+    },
     registrationConnection: {
       kind: "flat",
       fields: ["type"],
@@ -739,6 +779,12 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
       },
     ],
     mcpAdd: { projectPaths: [".codex/config.toml"] },
+    remoteConnection: {
+      kind: "http",
+      urlField: "url",
+      stdioOnly: ["env", "cwd", "env_vars"],
+      source: "https://developers.openai.com/codex/mcp",
+    },
     registrationConnection: {
       kind: "flat",
       fields: ["url"],
@@ -753,6 +799,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
   defineClient({
     name: "cursor",
     mcpAdd: { projectPaths: [".cursor/mcp.json"] },
+    remoteConnection: urlRemote("https://cursor.com/docs/mcp"),
     registrationConnection: typeAndUrlMcpConnection,
     displayName: "Cursor",
     configPath: [".cursor", "mcp.json"],
@@ -777,6 +824,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
     name: "cline",
     deadlines: CLINE_DEADLINES,
     mcpAdd: {},
+    remoteConnection: CLINE_REMOTE,
     registrationConnection: { kind: "cline" },
     displayName: "Cline CLI",
     location: ({ home, env, platform }: ClientPathContext) => {
@@ -808,6 +856,11 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
       },
     ],
     mcpAdd: { aliases: ["gemini"], projectPaths: [".gemini/settings.json"] },
+    remoteConnection: {
+      kind: "http",
+      urlField: "httpUrl",
+      source: "https://geminicli.com/docs/tools/mcp-server",
+    },
     registrationConnection: {
       kind: "flat",
       fields: ["type", "url", "httpUrl"],
@@ -854,6 +907,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
   defineClient({
     name: "windsurf",
     mcpAdd: { aliases: ["codeium", "cascade"] },
+    remoteConnection: CORTEX_REMOTE,
     registrationConnection: cortexMcpConnection,
     registrationOwner: "devin",
     displayName: "Windsurf",
@@ -870,6 +924,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
   }),
   defineClient({
     name: "devin",
+    remoteConnection: CORTEX_REMOTE,
     registrationConnection: cortexMcpConnection,
     displayName: "Devin",
     configPath: cortexConfigPath,
@@ -886,6 +941,12 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
         ".opencode/opencode.jsonc",
         ".opencode/opencode.json",
       ],
+    },
+    remoteConnection: {
+      kind: "http",
+      urlField: "url",
+      selectors: { type: "remote" },
+      source: "https://opencode.ai/docs/mcp-servers",
     },
     registrationConnection: {
       kind: "flat",
@@ -916,6 +977,11 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
       projectPaths: [".agents/mcp_config.json"],
       verifyEffectiveProject: true,
     },
+    remoteConnection: {
+      kind: "http",
+      urlField: "serverUrl",
+      source: "https://antigravity.google/docs/mcp",
+    },
     registrationConnection: {
       kind: "flat",
       fields: ["serverUrl", "url"],
@@ -937,6 +1003,9 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
       projectPaths: [".mcp.json", ".github/mcp.json"],
       projectFormat: "copilot_cli_project",
     },
+    remoteConnection: httpTypeRemote(
+      "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers",
+    ),
     registrationConnection: {
       kind: "flat",
       fields: ["url"],
@@ -1006,6 +1075,9 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
       },
     ],
     mcpAdd: { aliases: ["kimi"], projectPaths: [".kimi-code/mcp.json"] },
+    remoteConnection: urlRemote(
+      "https://www.kimi.com/code/docs/en/kimi-code-cli/customization/mcp.html",
+    ),
     registrationConnection: {
       kind: "flat",
       fields: ["type", "url", "transport"],
@@ -1025,6 +1097,9 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
     // Released updaters send --client vscode and require configure_client:vscode.
     name: "vscode",
     mcpAdd: { aliases: ["vscode_local"], projectPaths: [".vscode/mcp.json"] },
+    remoteConnection: httpTypeRemote(
+      "https://code.visualstudio.com/docs/agents/reference/mcp-configuration",
+    ),
     registrationConnection: {
       kind: "flat",
       fields: ["url", "transport"],
@@ -1090,6 +1165,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
       },
     ],
     mcpAdd: { aliases: ["grok"], projectPaths: [".grok/config.toml"] },
+    remoteConnection: urlRemote("https://docs.x.ai/build/features/mcp-servers"),
     registrationConnection: {
       kind: "flat",
       fields: ["url"],
@@ -1121,6 +1197,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
   defineClient({
     name: "pi",
     mcpAdd: { aliases: ["pi-agent"], projectPaths: [".pi/mcp.json"] },
+    remoteConnection: urlRemote("https://pi.dev/docs/latest/mcp"),
     registrationConnection: {
       kind: "flat",
       fields: ["url"],
@@ -1160,6 +1237,19 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
       },
     ],
     mcpAdd: { aliases: ["hermes-agent"] },
+    remoteConnection: {
+      kind: "http",
+      urlField: "url",
+      stdioOnly: [
+        "env",
+        "cwd",
+        "single_instance",
+        "idle_timeout_seconds",
+        "max_lifetime_seconds",
+      ],
+      source:
+        "https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference",
+    },
     registrationConnection: {
       kind: "flat",
       fields: ["url", "transport"],
@@ -1202,6 +1292,9 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
       aliases: ["droid", "factory"],
       projectPaths: [".factory/mcp.json"],
     },
+    remoteConnection: httpTypeRemote(
+      "https://docs.factory.ai/cli/configuration/mcp",
+    ),
     registrationConnection: typeAndUrlMcpConnection,
     displayName: "Factory Droid",
     skillPath: (context: ClientPathContext) =>
@@ -1273,6 +1366,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
     name: "cline_vscode",
     deadlines: CLINE_DEADLINES,
     mcpAdd: { aliases: ["cline-vscode"] },
+    remoteConnection: CLINE_REMOTE,
     registrationConnection: { kind: "cline" },
     displayName: "Cline VS Code extension",
     configPath: (context: ClientPathContext) =>
@@ -1295,6 +1389,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
   defineClient({
     name: "kiro",
     mcpAdd: { aliases: ["kiro"], projectPaths: [".kiro/settings/mcp.json"] },
+    remoteConnection: urlRemote("https://kiro.dev/docs/mcp/configuration/"),
     registrationConnection: typeAndUrlMcpConnection,
     // The IDE, CLI and web clients share the user file.
     displayName: "Kiro",
@@ -1307,6 +1402,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
       aliases: ["mastra"],
       projectPaths: [MASTRA_CODE_CONFIGURATION_PATH.join("/")],
     },
+    remoteConnection: urlRemote("https://code.mastra.ai/configuration"),
     registrationConnection: {
       kind: "flat",
       fields: ["url"],
@@ -1331,6 +1427,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
       },
     ],
     mcpAdd: { projectPaths: [".zed/settings.json"] },
+    remoteConnection: urlRemote("https://zed.dev/docs/ai/mcp"),
     registrationConnection: {
       kind: "flat",
       fields: ["url"],
@@ -1343,6 +1440,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
   defineClient({
     name: "amp",
     mcpAdd: {},
+    remoteConnection: urlRemote("https://ampcode.com/docs/customize/mcp"),
     registrationConnection: {
       kind: "flat",
       fields: ["url"],
@@ -1355,6 +1453,11 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
   defineClient({
     name: "mcporter",
     mcpAdd: { projectPaths: ["config/mcporter.json"] },
+    remoteConnection: {
+      kind: "http",
+      urlField: "baseUrl",
+      source: "https://github.com/openclaw/mcporter/blob/main/docs/config.md",
+    },
     registrationConnection: {
       kind: "flat",
       fields: [...MCPORTER_URL_FIELDS, "executable"],
@@ -1370,6 +1473,7 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
   defineClient({
     name: "fx",
     mcpAdd: {},
+    remoteConnection: httpTypeRemote("https://fx.sh/docs/capabilities/mcp"),
     registrationConnection: {
       kind: "flat",
       fields: ["url", "args"],
@@ -1392,6 +1496,9 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
   defineClient({
     name: "junie",
     mcpAdd: { projectPaths: [".junie/mcp/mcp.json"] },
+    remoteConnection: urlRemote(
+      "https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html",
+    ),
     registrationConnection: {
       kind: "flat",
       fields: ["url"],
@@ -1432,6 +1539,14 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
       },
     ],
     mcpAdd: {},
+    remoteConnection: {
+      kind: "http",
+      urlField: "uri",
+      selectors: { type: "streamable_http" },
+      // Goose documents envs and env_keys on Streamable HTTP extensions too.
+      stdioOnly: [],
+      source: "https://goose-docs.ai/docs/guides/config-files/",
+    },
     registrationConnection: {
       kind: "flat",
       fields: ["uri"],
@@ -1445,6 +1560,12 @@ export const SUPPORTED_CLIENT_DEFINITIONS = [
   }),
   defineClient({
     name: "kilo",
+    remoteConnection: {
+      kind: "http",
+      urlField: "url",
+      selectors: { type: "remote" },
+      source: "https://kilo.ai/docs/automate/mcp/using-in-cli",
+    },
     registrationConnection: {
       kind: "flat",
       fields: ["url"],

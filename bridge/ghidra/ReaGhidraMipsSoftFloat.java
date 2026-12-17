@@ -61,14 +61,13 @@ public final class ReaGhidraMipsSoftFloat extends GhidraScript {
     if (soft == null)
       throw new IllegalStateException("REA soft-float prototype was not installed");
     requireIntegerStorage(
-        soft.getStorageLocations(
+        storageLocations(
+            soft,
             currentProgram,
             new DataType[] {
               FloatDataType.dataType, IntegerDataType.dataType, DoubleDataType.dataType,
               FloatDataType.dataType, DoubleDataType.dataType
-            },
-            false,
-            false),
+            }),
         "soft-float prototype self-check");
     int functions = 0;
     List<Function> callables = new ArrayList<>();
@@ -173,5 +172,42 @@ public final class ReaGhidraMipsSoftFloat extends GhidraScript {
     DataType current = type;
     while (current instanceof TypeDef typeDef) current = typeDef.getBaseDataType();
     return current instanceof AbstractFloatDataType;
+  }
+
+  /**
+   * Ghidra 12.2 added {@code getStorageLocations(Program, DataType[], boolean, boolean)} and
+   * deprecated the three-argument form, which is all 12.1.x has. Every caller here passes
+   * {@code isVarArgs = false}, which is exactly what the three-argument form computes, so pick
+   * whichever form this Ghidra provides at run time. Reflection keeps the bridge compiling on
+   * both releases without a deprecation warning.
+   */
+  private static VariableStorage[] storageLocations(
+      PrototypeModel model, Program program, DataType[] types) {
+    try {
+      try {
+        return (VariableStorage[])
+            PrototypeModel.class
+                .getMethod(
+                    "getStorageLocations",
+                    Program.class,
+                    DataType[].class,
+                    boolean.class,
+                    boolean.class)
+                .invoke(model, program, types, false, false);
+      } catch (NoSuchMethodException older) {
+        return (VariableStorage[])
+            PrototypeModel.class
+                .getMethod("getStorageLocations", Program.class, DataType[].class, boolean.class)
+                .invoke(model, program, types, false);
+      }
+    } catch (java.lang.reflect.InvocationTargetException failed) {
+      Throwable cause = failed.getCause();
+      if (cause instanceof RuntimeException runtime) throw runtime;
+      if (cause instanceof Error error) throw error;
+      throw new IllegalStateException("PrototypeModel.getStorageLocations failed", cause);
+    } catch (ReflectiveOperationException missing) {
+      throw new IllegalStateException(
+          "This Ghidra has no PrototypeModel.getStorageLocations form REA supports", missing);
+    }
   }
 }

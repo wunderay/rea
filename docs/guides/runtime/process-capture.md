@@ -411,7 +411,9 @@ facts, and releases the renderer. Cleanup retry reuses those completed facts.
 All new captures commit
 `terminal_observation_version: "deferred-rendered-journal-v1"`, including when
 PID and port normalization are disabled. An Evidence bundle or record from an
-earlier Evidence format revision is refused; recreate the observation.
+earlier Evidence format revision is converted when read; a converted capture
+whose results lack facts this release requires is still refused, so recreate
+it.
 
 When path normalization is enabled, aliases apply to selected path identities
 at clear text delimiters. A selected executable path does not alias a longer

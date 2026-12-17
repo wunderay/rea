@@ -168,8 +168,8 @@ export const createCli = (
   fridaInstrumentation?: FridaInstrumentationPort,
   savedDefaults?: ReadonlySet<string>,
   javascriptAnalysis?: CliJavaScriptAnalysisHost,
-): CliInstance =>
-  createCliShell({
+): CliInstance => {
+  return createCliShell({
     selectedEnvironment,
     resultOutput,
     fridaInstrumentation,
@@ -181,6 +181,7 @@ export const createCli = (
       module: CLI_COMMAND_MODULES[id],
     })),
   });
+};
 
 // Direct execution needs a visible failure pointing to the dispatcher. Imports
 // only expose the registry. A normal exit lets piped stderr drain completely.

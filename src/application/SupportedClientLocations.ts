@@ -3,6 +3,7 @@ import { isMissingPathError } from "../filesystem/isMissingPathError.js";
 import { isEnoentError } from "./ClientConfigPath.js";
 import type {
   ClientRegistrationConnectionProfile,
+  ClientRemoteConnectionProfile,
   NativeStdioIncompatibility,
 } from "./ClientRegistrationProfile.js";
 import { join, posix, resolve, win32 } from "node:path";
@@ -1113,6 +1114,7 @@ export type ClientDefinitionInput = Omit<
 > &
   ClientDefinitionLocation & {
     readonly registrationConnection: ClientRegistrationConnectionProfile;
+    readonly remoteConnection?: ClientRemoteConnectionProfile;
   };
 
 /** Bind native identity once while retaining the original definition's literal name. */

@@ -1238,6 +1238,21 @@ const restartOnlyBounds = (owners) => {
     phaseBound(phases.firstCatalog),
     phaseBound(phases.initialize),
     bound(
+      "REA_ANALYSIS_VIEW_PAGE_BYTES",
+      exportedNumber(
+        owners.analysisViewPage,
+        "DEFAULT_ANALYSIS_VIEW_PAGE_BYTES",
+      ),
+      exportedNumber(
+        owners.analysisViewPage,
+        "MINIMUM_ANALYSIS_VIEW_PAGE_BYTES",
+      ),
+      exportedNumber(
+        owners.analysisViewPage,
+        "UNLIMITED_ANALYSIS_VIEW_PAGE_BYTES",
+      ),
+    ),
+    bound(
       "REA_MCP_MAX_INPUT_ELEMENTS",
       exportedNumber(owners.mcpInput, "DEFAULT_MCP_MAX_INPUT_ELEMENTS"),
       exportedNumber(owners.mcpInput, "MINIMUM_MCP_MAX_INPUT_ELEMENTS"),
@@ -1317,6 +1332,7 @@ export const loadExportedNumericLimitBounds = async () => {
     startupTimeout,
     ghidraCancelGrace,
     ghidraCheckpointSaveWait,
+    analysisViewPage,
     sdk,
   ] = await Promise.all([
     source("../../src/domain/analysisSettingDefinitions.ts"),
@@ -1332,6 +1348,7 @@ export const loadExportedNumericLimitBounds = async () => {
     source("../../src/config/providerStartupTimeout.ts"),
     source("../../src/config/ghidraCancelGrace.ts"),
     source("../../src/config/ghidraCheckpointSaveWait.ts"),
+    source("../../src/domain/analysisView/analysisViewPageAllowance.ts"),
     import("@modelcontextprotocol/server"),
   ]);
   const owners = {
@@ -1346,6 +1363,7 @@ export const loadExportedNumericLimitBounds = async () => {
     startupTimeout,
     ghidraCancelGrace,
     ghidraCheckpointSaveWait,
+    analysisViewPage,
     sdk,
   };
   const restart = restartOnlyBounds(owners);

@@ -41,10 +41,33 @@ export type ClientRegistrationConnectionProfile =
     }
   | { readonly kind: "unavailable"; readonly reason: string };
 
+/**
+ * A client's documented native entry for a remote MCP server reached over
+ * Streamable HTTP, or the reason its native settings cannot hold one.
+ */
+export type ClientRemoteConnectionProfile =
+  | {
+      readonly kind: "http";
+      /** Native member holding the endpoint URL. */
+      readonly urlField: string;
+      /** Native members that select the remote transport, with their values. */
+      readonly selectors?: Readonly<Record<string, string>>;
+      /**
+       * Members only a local launcher reads, removed when an entry switches to
+       * remote. Defaults to the dialect's environment member and `cwd`.
+       */
+      readonly stdioOnly?: readonly string[];
+      /** The client documentation this shape follows. */
+      readonly source: string;
+    }
+  | { readonly kind: "unavailable"; readonly reason: string };
+
 /** Resolved by the client definition owner, never inferred from display text. */
 export interface ClientRegistrationProfile {
   readonly nativeClient: string;
   readonly connection: ClientRegistrationConnectionProfile;
+  /** Absent when REA has no reviewed remote writer for this client. */
+  readonly remote?: ClientRemoteConnectionProfile;
 }
 
 export interface ClientRegistrationTarget {

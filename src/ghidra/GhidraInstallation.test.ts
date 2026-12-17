@@ -1262,7 +1262,7 @@ describe("Ghidra JDK version admission", () => {
     },
   );
 
-  it("rejects Ghidra 12.1 because the bridge no longer compiles there", async () => {
+  it("admits Ghidra 12.1 as a compatible release", async () => {
     const result = await inspectGhidraInstallation(
       {
         resourceOwner: inspectionResources.owner,
@@ -1275,11 +1275,30 @@ describe("Ghidra JDK version admission", () => {
         readText: () => "application.version=12.1.4\napplication.java.min=21\n",
       }),
     );
+    expect(result.checks.find(({ name }) => name === "version")).toMatchObject({
+      status: "passed",
+      detail: ghidraVersionDetail("12.1.4"),
+    });
+  });
+
+  it("rejects Ghidra 12.0, which lacks APIs the bridge uses", async () => {
+    const result = await inspectGhidraInstallation(
+      {
+        resourceOwner: inspectionResources.owner,
+        environment: {},
+        installDir: INSTALL,
+        platform: "linux",
+        architecture: "x64",
+      },
+      host({
+        readText: () => "application.version=12.0.4\napplication.java.min=21\n",
+      }),
+    );
     expect(result.status).toBe("unavailable");
     expect(result.checks.find(({ name }) => name === "version")).toMatchObject({
       status: "failed",
       code: "unsupported_version",
-      detail: ghidraVersionDetail("12.1.4"),
+      detail: ghidraVersionDetail("12.0.4"),
     });
   });
 });

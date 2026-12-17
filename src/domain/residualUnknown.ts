@@ -390,3 +390,75 @@ const sortedRelationships = (
       compositeKey([right.type, right.unknown_id]),
     ),
   );
+
+/**
+ * The unknown ID a revision has once the Evidence IDs it names are renamed.
+ * Only a comparison-scoped unknown commits to an Evidence ID.
+ */
+export const renamedResidualUnknownId = (
+  value: ResidualUnknown,
+  renamed: (id: string) => string,
+): string =>
+  stableUnknownId(
+    value.question,
+    value.domain,
+    value.scope_digest,
+    renamedComparisonScope(value.comparison_conclusion_scope, renamed),
+  );
+
+const renamedComparisonScope = (
+  scope: ResidualUnknown["comparison_conclusion_scope"],
+  renamed: (id: string) => string,
+): ResidualUnknown["comparison_conclusion_scope"] =>
+  scope === undefined
+    ? undefined
+    : {
+        ...scope,
+        comparison_evidence_id: renamed(scope.comparison_evidence_id),
+      };
+
+/**
+ * Rewrite one revision whose referenced Evidence and unknown IDs were renamed
+ * (by Evidence format conversion). ID lists keep their canonical order, the
+ * unknown ID is recomputed from its immutable identity, and the revision
+ * digest chains to the rewritten predecessor's digest.
+ */
+export const remapResidualUnknownRevision = (
+  value: ResidualUnknown,
+  renamed: (id: string) => string,
+  previousRevisionDigest: string | null,
+): ResidualUnknown => {
+  const { revision_digest: _digest, ...revision } = value;
+  const scope = renamedComparisonScope(
+    value.comparison_conclusion_scope,
+    renamed,
+  );
+  return createRevision({
+    ...revision,
+    unknown_id: renamedResidualUnknownId(value, renamed),
+    previous_revision_digest: previousRevisionDigest,
+    ...(scope === undefined ? {} : { comparison_conclusion_scope: scope }),
+    supporting_evidence_ids: uniqueSorted(
+      value.supporting_evidence_ids.map(renamed),
+    ),
+    contradicting_evidence_ids: uniqueSorted(
+      value.contradicting_evidence_ids.map(renamed),
+    ),
+    relationships: sortedRelationships(
+      value.relationships.map((relationship) => ({
+        ...relationship,
+        unknown_id: renamed(relationship.unknown_id),
+      })),
+    ),
+    resolution:
+      value.resolution === null
+        ? null
+        : {
+            ...value.resolution,
+            evidence_ids: value.resolution.evidence_ids.map(renamed),
+          },
+    mutation_evidence_ids: uniqueSorted(
+      value.mutation_evidence_ids.map(renamed),
+    ),
+  });
+};

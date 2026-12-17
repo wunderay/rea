@@ -13,7 +13,7 @@ import {
 import { analysisErrorWithCancellation } from "../domain/analysisErrorCancellation.js";
 import { ConfigurationError } from "../domain/configurationErrors.js";
 import { err, ok, type Result } from "../domain/result.js";
-import type { ClientRegistrationCommand } from "../domain/clientRegistrationCommand.js";
+import type { ClientRegistrationConnection } from "../domain/clientRegistrationCommand.js";
 import {
   sameRegularFileState,
   RegularFileChangedError,
@@ -94,7 +94,7 @@ export const mcpClientRegistrationWritten = (
 /** Preserve every selected client's outcome, including work never started after cancellation. */
 export const registerMcpClients = async (
   clients: readonly McpRegistrationClient[],
-  launcher: ClientRegistrationCommand,
+  launcher: ClientRegistrationConnection,
   signal: AbortSignal | undefined,
   resources: ArtifactResourceScope,
   /** The host the clients were resolved for; it decides document semantics. */
@@ -173,10 +173,10 @@ const projectWriteRefusal = async (
   return undefined;
 };
 
-/** One selected document owner admits, merges and verifies exact launcher facts. */
+/** One selected document owner admits, merges and verifies exact connection facts. */
 export const registerMcpClient = async (
   client: McpRegistrationClient,
-  launcher: ClientRegistrationCommand,
+  launcher: ClientRegistrationConnection,
   signal: AbortSignal | undefined,
   resources: ArtifactResourceScope,
   platform: NodeJS.Platform,
@@ -211,7 +211,7 @@ export const registerMcpClient = async (
   try {
     checkCancellation();
     // The caller supplies canonical argv rather than a native client-shaped entry.
-    if (launcher.command.length === 0)
+    if (launcher.transport === "stdio" && launcher.command.length === 0)
       return retainFailure(
         new ConfigurationError("The registration needs a nonempty executable."),
       );

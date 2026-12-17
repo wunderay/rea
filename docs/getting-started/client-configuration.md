@@ -81,6 +81,54 @@ launcher; see [verification scope](../development/client-verification.md#launch-
 the registration's file does not carry as a
 [non-blocking unknown](installation.md#check-readiness-for-your-task).
 
+## Remote MCP servers
+
+`rea mcp add --command <URL>` registers a remote MCP server that the client
+reaches over Streamable HTTP instead of a local launcher. The URL must be the
+only word of `--command`; a URL after the executable stays a launcher argument.
+REA stores the URL text as given, including ordinary query parameters such as
+a team or mode selector. It refuses a URL that contains a user name or password,
+or a query parameter whose whole name is a credential name (for example
+`api_key`, `access_token`, `token`, `auth`, `signature` or `sig`), so those
+never reach client settings. Names that only contain such a word, such as
+`author` or `keyspace`, are kept. Configure
+authentication, such as headers or OAuth, in the client's own settings. A
+refresh to the same origin keeps those settings; switching from a launcher or
+to a different origin drops authentication members (headers, token variables,
+OAuth and request options) so one server's credentials are never sent to
+another host. In clients that merge layered settings field by field, a
+registration is refused when any other layer sets an authentication member
+without selecting a URL on the same origin in that same layer, since the
+member may have been written for another server; remove it from that layer or
+give that layer the URL it belongs to. Setup repeats this check when it reads
+the settings back, so a layer edited while setup runs is caught too.
+
+Each client gets the remote entry its own documentation describes:
+
+| Client (`--agent`)                                                                                            | Native remote entry                |
+| ------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `claude-code`, `factory-droid`, `vscode`, `github-copilot-cli`, `fx`                                          | `type: "http"` and `url`           |
+| `cursor`, `codex`, `grok-build`, `kimi-code`, `pi`, `hermes`, `junie`, `kiro-cli`, `mastracode`, `zed`, `amp` | `url`                              |
+| `gemini-cli`                                                                                                  | `httpUrl`                          |
+| `windsurf`, `antigravity`                                                                                     | `serverUrl`                        |
+| `opencode`, `kilo-code`                                                                                       | `type: "remote"` and `url`         |
+| `cline`, `cline-cli`                                                                                          | `type: "streamableHttp"` and `url` |
+| `goose`                                                                                                       | `type: streamable_http` and `uri`  |
+| `mcporter`                                                                                                    | `baseUrl`                          |
+
+Claude Desktop does not connect to remote servers listed in
+`claude_desktop_config.json`, so `--agent claude-desktop` fails with a URL and
+leaves the file unchanged; add the URL as a custom connector in Claude Desktop
+instead. Other selected clients still register.
+
+Switching an existing entry between a launcher and a URL is a refresh: REA
+backs up the original file, removes the members only the old connection reads
+(such as `command`, `args`, `env` and `cwd`, or `url`), and keeps the client's
+own settings such as timeouts, tool filters and activation. Repeating the same
+URL reports `unchanged`. Doctor reports a remote registration as `manual`, and
+setup does not change it; run `rea mcp add` for that client without a URL to
+return to the local REA server.
+
 ## Setting launch variables in PowerShell
 
 Shell examples that prefix a command with `REA_MCP_OUTPUT_SCHEMA_PROFILE=compact`

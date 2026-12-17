@@ -1,4 +1,6 @@
 import { HOST_PLATFORM } from "../platform/HostPlatform.js";
+import { parseCliAnalysisViewPageBytes } from "../config/analysisViewPageBudget.js";
+import { selectAnalysisViewPageBytes } from "../domain/analysisView/analysisViewPageAllowance.js";
 
 import type { FridaInstrumentationPort } from "../ports/frida/FridaInstrumentationPort.js";
 import type { CliJavaScriptAnalysisHost } from "./javascriptApplicationAnalysis.js";
@@ -68,6 +70,11 @@ const registerCommands = (
  * every set of registrars; they apply to whichever commands were registered.
  */
 export const createCliShell = (options: CliShellOptions): CliInstance => {
+  // Every CLI build path, the full CLI and recorded single-command shells,
+  // selects the page allowance here. An invalid override keeps the default;
+  // command configuration validation reports it with its constraint.
+  const pageBytes = parseCliAnalysisViewPageBytes(options.selectedEnvironment);
+  if (pageBytes.ok) selectAnalysisViewPageBytes(pageBytes.value);
   const environment = snapshotEnvironment(
     options.selectedEnvironment,
     HOST_PLATFORM.platform,

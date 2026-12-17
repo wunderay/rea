@@ -1294,7 +1294,7 @@ copying license secrets into logs, or killing unrelated Hopper processes.
 
 REA connects to an existing Ghidra installation on Linux x64/arm64, macOS x64/arm64,
 or experimental Windows x64 P0.
-It accepts Ghidra 12.x (>=12.2) and the 64-bit full JDK declared by that installation's
+It accepts Ghidra 12.x (>=12.1) and the 64-bit full JDK declared by that installation's
 `application.java.min` and `application.java.max`. The JDK's reported platform must also
 map to the same native decompiler directory as the host: a JDK running under
 emulation (for example x86_64 under Rosetta on Apple silicon) or reporting a
@@ -1303,9 +1303,11 @@ even when it is an otherwise accepted 64-bit full JDK. Select a matching JDK
 through `JAVA_HOME`; adding another decompiler in the JVM-selected directory
 does not satisfy this host-validated admission rule. Ghidra 12.2 declares
 JDK 25 or newer and sets no maximum. The bridge is verified with Ghidra 12.2
-and JDK 25. Ghidra 12.1 is not accepted: the bridge calls
-`PrototypeModel.getStorageLocations` with the four-argument form added in 12.2,
-and 12.1 only has the three-argument method. A session whose parsed
+and JDK 25. Ghidra 12.1 is accepted as a compatible release: the bridge calls
+whichever form of `PrototypeModel.getStorageLocations` the installation has
+(the four-argument form added in 12.2, or 12.1's three-argument method), and
+the rest of the bridge compiles against 12.1. Ghidra 12.0 is not accepted
+because it lacks DWARF APIs the bridge uses. A session whose parsed
 `application.version` is 12.2 with patch 0 records known provider
 defect `ghidra-9996`: Clang `-O0` x86-64 switches whose case labels start above
 zero can lose jump-table flow references and yield incorrect decompiler output.
@@ -1507,7 +1509,7 @@ the application metadata and headless launcher. An explicitly supplied
 REA reports that error instead of silently selecting another installation.
 This discovery is read-only and does not execute the Ghidra launcher.
 
-Doctor validates the platform, architecture, Ghidra 12.x (>=12.2) application version,
+Doctor validates the platform, architecture, Ghidra 12.x (>=12.1) application version,
 `support/analyzeHeadless` or `support/analyzeHeadless.bat`, the installation's
 Java major range, 64-bit JDK bitness, and the presence of `javac`/`javac.exe`.
 It also checks that the reported JVM `os.arch` and `os.name` map to the same native decompiler

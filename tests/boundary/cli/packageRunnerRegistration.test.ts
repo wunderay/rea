@@ -7,7 +7,7 @@ import { z } from "zod";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { cliTest } from "../../support/cli/cliFixture.js";
 import { registrationEnvironment } from "../../support/cli/registrationEnvironment.js";
-import { mcpRegistrationReportSchema } from "../../../src/contracts/mcpRegistration.js";
+import { mcpStdioRegistrationReportSchema } from "../../../src/contracts/mcpRegistration.js";
 
 const ompConfigurationSchema = z.object({
   mcpServers: z.object({
@@ -107,7 +107,9 @@ for (const { runner, userAgent } of [
         "--json",
       ]);
       expect(registration.exitCode, registration.stderr).toBe(0);
-      const registered = mcpRegistrationReportSchema.parse(registration.json);
+      const registered = mcpStdioRegistrationReportSchema.parse(
+        registration.json,
+      );
       expect([registered.command, ...registered.args]).toEqual([
         command,
         ...args,

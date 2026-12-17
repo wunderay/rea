@@ -439,6 +439,31 @@ same effective setting so readiness changes along with repair and reset.
 `REA_NATIVE_MATCHING_REPRESENTATION_BYTES` is validated the same way, by
 `match_native_functions` alone.
 
+## Analysis-view page allowance
+
+Analysis-view pages have a byte allowance. It is a delivery budget, not an
+admission limit: a collection larger than one page continues on the next page
+through `coverage.next_offset`, and nothing is refused or dropped because of it.
+
+- Over MCP, a page is two fifths of the effective `REA_MCP_MAX_RESPONSE_BYTES`,
+  because a page travels twice in one response (structured content and its text
+  rendering). The default 10 MiB response gives a 4 MiB page. Raising the
+  response budget (with a matching client receive buffer) raises the page with
+  it; `REA_MCP_MAX_RESPONSE_BYTES=9007199254740991` makes pages effectively
+  unlimited.
+- In the CLI, pages are unlimited: no transport frame bounds a terminal or file
+  result, so each collection arrives on one page.
+- `REA_ANALYSIS_VIEW_PAGE_BYTES` overrides either at launch, as a positive byte
+  count or `unlimited`. Over MCP, a value above two fifths of the response
+  budget can produce a page the transport refuses instead of paging it.
+- `inspect_analysis_settings` reports the effective allowance under
+  `constraints`.
+
+Two limits stay regardless of these settings: Node's single-string ceiling and
+REA's reserved single-string limit below it. One page, or one row, longer than
+that cannot be serialized in one piece; read or export the complete parent
+Evidence from its local bundle instead.
+
 ## Agent result budget
 
 `delivery.agent_result_budget_bytes` is a delivery budget, not an admission

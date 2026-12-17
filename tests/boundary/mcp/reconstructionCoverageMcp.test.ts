@@ -16,7 +16,7 @@ import {
   updateResidualUnknown,
 } from "../../../src/domain/residualUnknown.js";
 import { createEvidenceBundle } from "../../../src/domain/evidenceBundle.js";
-import { RECREATE_EVIDENCE_GUIDANCE } from "../../../src/domain/evidenceFormat.js";
+import { LATER_EVIDENCE_FORMAT_GUIDANCE } from "../../../src/domain/evidenceFormat.js";
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { createServer } from "../../../src/server/createServer.js";
 import { observed } from "../../fixtures/analysisExecution.js";
@@ -43,14 +43,17 @@ it("rejects malformed boundary identifiers at the MCP request boundary", async (
   });
 });
 
-it("refuses an unmarked Evidence bundle through the format owner, not the SDK", async () => {
+it("refuses a later Evidence bundle format through the format owner, not the SDK", async () => {
   await withCoverageMcp(async ({ client }) => {
     const coverage = currentFixtureCoverage();
-    const { evidence_format: _current, ...unmarked } = coverage.evidence_bundle;
+    const later = {
+      ...coverage.evidence_bundle,
+      evidence_format: coverage.evidence_bundle.evidence_format + 1,
+    };
     const result = await client.callTool({
       name: "evaluate_reconstruction_coverage",
       arguments: {
-        coverage: { ...coverage, evidence_bundle: unmarked },
+        coverage: { ...coverage, evidence_bundle: later },
         boundary_id: "replacement.cli",
       },
     });
@@ -59,7 +62,7 @@ it("refuses an unmarked Evidence bundle through the format owner, not the SDK", 
       error: {
         code: "evidence_integrity_mismatch",
         details: {
-          reason: expect.stringContaining(RECREATE_EVIDENCE_GUIDANCE),
+          reason: expect.stringContaining(LATER_EVIDENCE_FORMAT_GUIDANCE),
         },
       },
     });

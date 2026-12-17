@@ -15,6 +15,10 @@ import {
 import { ClientConfigurationPublication } from "./ClientConfigurationPublication.js";
 import { mergeClientConfigurationDocuments } from "./ClientConfigurationFiles.js";
 import {
+  prepareRegistration,
+  verifyEffectiveRegistration,
+} from "./McpRegistrationConfiguration.js";
+import {
   mcpClientRegistrationProfile,
   resolveMcpRegistrationClients,
   type McpRegistrationClient,
@@ -433,4 +437,176 @@ it("publishes through the last repeated target layer without copying intervening
   await expect(readFile(`${middle}.rea.backup`, "utf8")).rejects.toMatchObject({
     code: "ENOENT",
   });
+});
+
+it.each([
+  {
+    name: "a different origin",
+    lowerUrl: "https://other.invalid/mcp",
+    refused: true,
+  },
+  {
+    name: "the same origin",
+    lowerUrl: "https://fixture.invalid/old",
+    refused: false,
+  },
+])(
+  "pairs lower Kilo authentication with a remote URL only on $name",
+  async ({ lowerUrl, refused }) => {
+    const root = await createTestTempDirectory("rea-registration-layer-auth-");
+    const lower = join(root, "lower", "kilo.json");
+    const target = join(root, "project", "kilo.json");
+    const lowerText = await write(lower, {
+      mcp: {
+        rea: {
+          type: "remote",
+          url: lowerUrl,
+          headers: { Authorization: "fixture-not-a-credential" },
+        },
+      },
+    });
+    const originalTarget = await write(target, { theme: "target" });
+    const url = "https://fixture.invalid/mcp";
+    const result = await registerMcpClientOnHost(
+      clientFor(target, [lower, target]),
+      { transport: "http", url },
+      undefined,
+      resources,
+    );
+    if (refused) {
+      if (result.ok)
+        throw new Error("Expected the inherited headers to be refused");
+      expect(result.error.message).toContain("headers");
+      expect(result.error.message).not.toContain("fixture-not-a-credential");
+      expect(await readFile(target, "utf8")).toBe(originalTarget);
+      return;
+    }
+    expect(result).toMatchObject({ ok: true });
+    expect(
+      effective([lowerText, await readFile(target, "utf8")]),
+    ).toMatchObject({
+      url,
+      headers: { Authorization: "fixture-not-a-credential" },
+    });
+  },
+);
+
+it.each([
+  {
+    name: "a newer lower layer's same-origin URL beside older headers for another origin",
+    oldest: {
+      type: "remote",
+      url: "https://other.invalid/mcp",
+      headers: { Authorization: "fixture-other" },
+    },
+    newer: { type: "remote", url: "https://fixture.invalid/old" },
+    refused: true,
+  },
+  {
+    name: "a same-origin value that overrides another origin's older value",
+    oldest: {
+      type: "remote",
+      url: "https://other.invalid/mcp",
+      headers: { Authorization: "fixture-other" },
+    },
+    newer: {
+      type: "remote",
+      url: "https://fixture.invalid/old",
+      headers: { Authorization: "fixture-same" },
+    },
+    refused: true,
+  },
+  {
+    name: "headers in a layer without its own URL",
+    oldest: { type: "remote", url: "https://fixture.invalid/old" },
+    newer: { headers: { Authorization: "fixture-same" } },
+    refused: true,
+  },
+  {
+    name: "two same-origin layers",
+    oldest: {
+      type: "remote",
+      url: "https://fixture.invalid/one",
+      headers: { "X-Fixture": "fixture-one" },
+    },
+    newer: {
+      type: "remote",
+      url: "https://fixture.invalid/two",
+      headers: { Authorization: "fixture-same" },
+    },
+    refused: false,
+  },
+])(
+  "attributes Kilo authentication per layer across three layers: $name",
+  async ({ oldest, newer, refused }) => {
+    const root = await createTestTempDirectory("rea-registration-layer-auth3-");
+    const first = join(root, "first", "kilo.json");
+    const second = join(root, "second", "kilo.json");
+    const target = join(root, "project", "kilo.json");
+    const firstText = await write(first, { mcp: { rea: oldest } });
+    const secondText = await write(second, { mcp: { rea: newer } });
+    const originalTarget = await write(target, { theme: "target" });
+    const url = "https://fixture.invalid/mcp";
+    const result = await registerMcpClientOnHost(
+      clientFor(target, [first, second, target]),
+      { transport: "http", url },
+      undefined,
+      resources,
+    );
+    if (refused) {
+      if (result.ok)
+        throw new Error("Expected foreign authentication to be refused");
+      expect(result.error.message).toContain("headers");
+      expect(result.error.message).not.toContain("fixture-");
+      expect(await readFile(target, "utf8")).toBe(originalTarget);
+      return;
+    }
+    expect(result).toMatchObject({ ok: true });
+    expect(
+      effective([firstText, secondText, await readFile(target, "utf8")]),
+    ).toMatchObject({
+      url,
+      headers: { "X-Fixture": "fixture-one", Authorization: "fixture-same" },
+    });
+  },
+);
+
+it("re-checks layer authentication when another layer changes after preparation", async () => {
+  const root = await createTestTempDirectory("rea-registration-layer-race-");
+  const lower = join(root, "lower", "kilo.json");
+  const target = join(root, "project", "kilo.json");
+  await write(lower, { theme: "lower" });
+  await write(target, { theme: "target" });
+  const client = clientFor(target, [lower, target]);
+  const url = "https://fixture.invalid/mcp";
+  const prepared = expectResultValue(
+    await prepareRegistration(
+      target,
+      client,
+      { transport: "http", url },
+      HOST_PLATFORM.platform,
+    ),
+  );
+  expect(
+    await verifyEffectiveRegistration(prepared, prepared.contents),
+  ).toMatchObject({ ok: true });
+
+  await write(lower, {
+    mcp: {
+      rea: {
+        type: "remote",
+        url: "https://other.invalid/mcp",
+        headers: { Authorization: "fixture-not-a-credential" },
+      },
+    },
+  });
+  const verified = await verifyEffectiveRegistration(
+    prepared,
+    prepared.contents,
+  );
+  expect(verified).toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining("headers") },
+  });
+  expect(JSON.stringify(verified)).not.toContain("fixture-not-a-credential");
 });

@@ -13,7 +13,7 @@ export const mcpRegistrationOptionsSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      "Stdio launcher text: space-separated words, single/double quote fragments, literal backslashes. Empty quoted arguments are preserved; NUL is rejected. HTTP(S) URL sources are unsupported; configure remote transports in client settings.",
+      "Stdio launcher text: space-separated words, single/double quote fragments, literal backslashes. Empty quoted arguments are preserved; NUL is rejected. A single HTTP(S) URL registers a remote MCP server over Streamable HTTP; URLs with credentials are rejected.",
     ),
   noGlobal: z
     .boolean()
@@ -59,12 +59,26 @@ const clientOutcomeSchema = z.discriminatedUnion("status", [
   }),
   z.object({ ...labels, status: z.literal("not_started") }),
 ]);
-/** Exact selected argv and every selected client's completion, including partial work. */
-export const mcpRegistrationReportSchema = z.object({
+const reportCompletion = {
   name: z.literal("rea"),
-  command: z.string().min(1),
-  args: z.array(z.string()),
   ok: z.boolean(),
   clients: z.array(clientOutcomeSchema),
+};
+/** A local launcher's exact selected argv and every selected client's completion. */
+export const mcpStdioRegistrationReportSchema = z.object({
+  ...reportCompletion,
+  command: z.string().min(1),
+  args: z.array(z.string()),
 });
+/** A remote server's exact selected URL and every selected client's completion. */
+export const mcpRemoteRegistrationReportSchema = z.object({
+  ...reportCompletion,
+  transport: z.literal("http"),
+  url: z.string().min(1),
+});
+/** Every selected client's completion, including partial work. */
+export const mcpRegistrationReportSchema = z.union([
+  mcpStdioRegistrationReportSchema,
+  mcpRemoteRegistrationReportSchema,
+]);
 export type McpRegistrationReport = z.infer<typeof mcpRegistrationReportSchema>;

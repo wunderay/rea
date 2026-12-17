@@ -1,6 +1,7 @@
 import { getHeapStatistics } from "node:v8";
 import { MAX_JSON_DEPTH } from "../domain/jsonValue.js";
 import type { ToolResultDelivery } from "./ToolResultDelivery.js";
+import { ANALYSIS_VIEW_PAGE_BYTES } from "../domain/analysisView/analysisViewPageAllowance.js";
 
 /** Transport and host facts stay distinct from the agent-editable policy registry. */
 export const analysisSettingsConstraints = (delivery: ToolResultDelivery) => [
@@ -12,6 +13,15 @@ export const analysisSettingsConstraints = (delivery: ToolResultDelivery) => [
     observation: "known" as const,
     recovery:
       "Change the launch environment and restart REA with a matching client receive buffer. Prefer retained Evidence, paging or export for completed results.",
+  },
+  {
+    control: "REA_ANALYSIS_VIEW_PAGE_BYTES",
+    authority: "operator" as const,
+    value: ANALYSIS_VIEW_PAGE_BYTES,
+    unit: "bytes",
+    observation: "known" as const,
+    recovery:
+      "A delivery budget, not a refusal: a larger collection continues on the next page. By default it is two fifths of REA_MCP_MAX_RESPONSE_BYTES, so raising that budget (with a matching client receive buffer) raises the page. Set it to a byte count or unlimited and restart REA to override.",
   },
   {
     control: "mcp.client_deadline",
